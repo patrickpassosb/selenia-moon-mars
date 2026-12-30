@@ -1,0 +1,8 @@
+{
+  "duration_days":60, "target_kg":18000, "prior_stock":[2,3,2,1,1,1,3,0],
+  "payload_t":15, "delivery_days":12, "flight_m":60,
+  "tile_m_per_t":0.4, "power_usd_kwh":100,
+  "soil_kg":24000, "kwh_per_kg_feed":1.5, "accepted_fraction":0.9,
+  "plant":{"id":"paver","name":"Paving plant","glb":"res://assets/models/mre_sinter_plant.glb",
+  "cost_m_usd":28,"earth_mass_t":3,"build_time_s":10,"power_kw":-36,"heat_kw":36,"allowed_zones":["rim"]}
+}

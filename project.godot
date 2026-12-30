@@ -1,0 +1,26 @@
+; Engine configuration file.
+; Configured for Godot 4.8-stable (Vulkan Forward+ PBR, 16:9 1366x768 desktop window, MSAA 2x).
+
+config_version=5
+
+[application]
+
+config/name="SELENIA // LUNAR ECONOMY"
+config/description="Lunar base engineering and economy simulation inspired by Shackleton Crater"
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=810
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/screen_space_aa=1
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+environment/glow/upscale_mode=1

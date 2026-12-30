@@ -1,0 +1,119 @@
+{
+  "version": "0.1.0-prep",
+  "site": {
+    "name": "Shackleton Crater Rim (89.9°S)",
+    "gravity_m_s2": 1.62,
+    "solar_constant_w_m2": 1361,
+    "synodic_cycle_days": 28,
+    "day_temp_c": 120,
+    "night_temp_c": -173,
+    "psr_ice_temp_c": -230,
+    "lava_tube_temp_c": -20,
+    "earth_radio_delay_s": 2.6
+  },
+  "physics_constants": {
+    "stefan_boltzmann": 5.670374e-8,
+    "radiator_emissivity": 0.90,
+    "electrolysis_h2o_to_lox_ratio": 0.8889,
+    "electrolysis_h2o_to_lh2_ratio": 0.1111,
+    "crew_o2_kg_per_day": 0.84,
+    "crew_h2o_gross_kg_per_day": 4.5,
+    "base_water_recycle_pct": 0.75,
+    "greenhouse_water_recycle_pct": 0.94,
+    "imleo_earth_fuel_ratio": 12.5
+  },
+  "starting_state": {
+    "cash_m_usd": 280.0,
+    "day": 1,
+    "crew": 4,
+    "water_kg": 900.0,
+    "oxygen_kg": 360.0,
+    "lox_kg": 0.0,
+    "lh2_kg": 0.0,
+    "iron_t": 12.0,
+    "silicon_t": 4.0,
+    "science_pts": 0.0,
+    "zblan_kg": 0.0,
+    "starter_structures": ["starship_lander"],
+    "starter_units": ["construction_rover"]
+  },
+  "v01_core_buildings": [
+    {
+      "id": "nuclear_reactor",
+      "name": "Nuclear Reactor (40 kW)",
+      "plain_english": "Compact NASA fission reactor producing steady electricity 24/7 — even through the pitch-black 14-day Lunar Night. Makes 120 kW of waste heat, so pair it with a Vacuum Radiator.",
+      "glb": "res://assets/models/kilopower_krusty.glb",
+      "cost_m_usd": 45.0,
+      "earth_mass_t": 9.5,
+      "build_time_s": 8.0,
+      "power_kw": 40.0,
+      "heat_kw": 120.0,
+      "heat_reject_kw": 30.0,
+      "allowed_zones": ["rim", "peak"]
+    },
+    {
+      "id": "vacuum_radiator",
+      "name": "Vacuum Heat Radiator",
+      "plain_english": "Space has no air or wind to cool machines. This flat panel turns edge-on to the Sun and glows trapped heat out into space as infrared light (P = ε·σ·A·T⁴).",
+      "glb": "res://assets/models/radiator_base.glb",
+      "cost_m_usd": 14.0,
+      "earth_mass_t": 4.0,
+      "build_time_s": 5.0,
+      "power_kw": -2.0,
+      "heat_kw": 0.0,
+      "heat_reject_kw": 160.0,
+      "allowed_zones": ["rim", "peak", "ice_crater"]
+    },
+    {
+      "id": "ice_electrolysis",
+      "name": "Ice Drill & Water Splitter",
+      "plain_english": "Mines frozen Moon ice (-230°C) from the dark crater and zaps it with electricity (Electrolysis) to make drinking water, breathable Oxygen (LOX), and Hydrogen rocket fuel (LH₂).",
+      "glb": "res://assets/models/electrolyzer_soxe.glb",
+      "drill_glb": "res://assets/models/ice_drill_gantry.glb",
+      "cost_m_usd": 38.0,
+      "earth_mass_t": 11.0,
+      "build_time_s": 9.0,
+      "power_kw": -36.0,
+      "heat_kw": 26.0,
+      "water_kg_day": 220.0,
+      "lox_kg_day": 140.0,
+      "lh2_kg_day": 17.5,
+      "allowed_zones": ["ice_crater", "rim"]
+    },
+    {
+      "id": "pressurized_habitat",
+      "name": "Pressurized Crew Habitat",
+      "plain_english": "Safe, air-tight living dome for +4 astronauts. Best placed near/inside the dead rocky Lava Tube cave so thick stone blocks deadly Solar Storm radiation for free.",
+      "glb": "res://assets/models/habitat_dome.glb",
+      "cost_m_usd": 36.0,
+      "earth_mass_t": 14.0,
+      "build_time_s": 10.0,
+      "power_kw": -14.0,
+      "heat_kw": 18.0,
+      "crew_beds": 4,
+      "allowed_zones": ["lava_tube", "rim"]
+    },
+    {
+      "id": "low_g_lab",
+      "name": "Low-G Science & Materials Lab",
+      "plain_english": "Uses the Moon's 1/6th gravity and natural vacuum to grow ultra-pure crystals, test lunar iron/titanium alloys, and manufacture ZBLAN fiber optics — earning real mission contracts from Earth.",
+      "glb": "res://assets/models/hydroponics_dome.glb",
+      "cost_m_usd": 42.0,
+      "earth_mass_t": 12.0,
+      "build_time_s": 10.0,
+      "power_kw": -18.0,
+      "heat_kw": 20.0,
+      "crew_required": 4,
+      "science_pts_day": 10.0,
+      "contract_revenue_m_day": 4.8,
+      "zblan_kg_day": 1.2,
+      "allowed_zones": ["rim", "lava_tube"]
+    }
+  ],
+  "future_evolution_roadmap": {
+    "v0.2": "Physical Starship cargo/export rocket landings & launches + Earth contract market",
+    "v0.3": "Lunar Metals Industry: Regolith Miner + Iron/Titanium/Silicon Refinery (build structures from Moon metal!)",
+    "v0.4": "Low-G Manufacturing Exports (ZBLAN fiber optics, biopharma crystals, orbital LOX/LH2 fuel sales) + Methalox vs. Hydrolox fleet trades",
+    "v0.5": "Self-sustaining Lunar Economy -> Build, fuel & launch the Mars Colonial Ship"
+  }
+}

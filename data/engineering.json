@@ -1,0 +1,31 @@
+{
+  "duration_days": 30,
+  "science_goal": 100,
+  "manifest_t": 70,
+  "target_kg": 1200,
+  "oxygen_per_hydrogen": 6,
+  "starting_air_kg": 33.6,
+  "starting_water_kg": 90,
+  "air_top_up_kg_day": 10,
+  "protected_water_kg": 18,
+  "lunar_cycle_days": 29.53,
+  "salvage_fraction": 0.4,
+  "ice_by_row_pct": [[3,6],[5,2],[4,7]],
+  "accessible_soil_t": [[112,32],[86,150],[120,20]],
+  "soil_kg_day": 3200,
+  "recovery": 0.75,
+  "electrolysis_kwh_kg_h2": 55,
+  "conditioning_kwh_kg_h2": 15,
+  "radiator_area_m2": 80.676,
+  "loop_limit_k": 440,
+  "sink_k": {"peak":250, "rim":220, "ice_crater":100},
+  "solar_area_m2": 100,
+  "cell_efficiency": 0.25,
+  "delivery_efficiency": 0.88,
+  "sunlit_fraction": {"peak":0.82, "rim":0.52},
+  "process_modules": [
+    {"id":"ice_miner","name":"Ice mine","glb":"res://assets/models/ice_drill_gantry.glb","cost_m_usd":38,"earth_mass_t":11,"build_time_s":9,"power_kw":-12,"heat_kw":12,"allowed_zones":["ice_crater"]},
+    {"id":"water_plant","name":"Water splitter","glb":"res://assets/models/electrolyzer_soxe.glb","cost_m_usd":24,"earth_mass_t":5,"build_time_s":8,"power_kw":-36,"heat_kw":36,"allowed_zones":["rim","peak"]},
+    {"id":"solar","name":"Solar array","glb":"res://assets/models/solar_base.glb","cost_m_usd":17,"earth_mass_t":3,"build_time_s":7,"power_kw":0,"heat_kw":0,"allowed_zones":["rim","peak"]}
+  ]
+}
