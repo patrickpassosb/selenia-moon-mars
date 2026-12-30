@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SELENIA Web — Moon &amp; Mars Sustainable Base Architecture Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2307111d' stroke='%2362e4ff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ff9e64'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="viewport" aria-label="Interactive 3D Moon and Mars surface base"></div>
+
+    <!-- Top Mission Control Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" id="brandDot"></div>
+        <div>
+          <div class="brand-title">SELENIA <span class="ver">WEB MVP</span></div>
+          <div class="brand-sub" id="worldSubtitle">Moon · Shackleton Rim · 89.5°S</div>
+        </div>
+      </div>
+
+      <div class="world-switch" role="tablist" aria-label="Planet selector">
+        <button class="world-btn active" id="btnMoon" data-world="moon"><span class="lbl-full">Moon · Shackleton (365d)</span><span class="lbl-short">Moon</span></button>
+        <button class="world-btn" id="btnMars" data-world="mars"><span class="lbl-full">Mars · Arcadia (780 sols)</span><span class="lbl-short">Mars</span></button>
+      </div>
+
+      <div class="kpi-strip" id="kpiStrip"></div>
+
+      <div class="top-actions">
+        <button class="chip-btn mobile-telemetry-btn" id="btnMobileTelemetry">Data</button>
+        <button class="chip-btn" id="btnCam">Overview</button>
+        <button class="chip-btn" id="btnSources">Sources</button>
+        <button class="chip-btn" id="btnExport">Export</button>
+      </div>
+    </header>
+
+    <!-- Left Controls Drawer -->
+    <aside class="panel left-panel" id="leftPanel">
+      <div class="panel-head">
+        <span class="mono-kicker" id="panelKicker">ARCHITECTURE TRADE STUDY</span>
+        <button class="mini-toggle" id="btnCollapseLeft" title="Toggle panel">−</button>
+      </div>
+
+      <div class="panel-body" id="leftBody">
+        <div class="verdict-card" id="verdictCard"></div>
+
+        <div class="section-lbl">Verified Presets</div>
+        <div class="preset-list" id="presetList"></div>
+
+        <div class="section-lbl">Power &amp; Storage (TG-0301 · TG-0901/0902)</div>
+        <div class="control-row">
+          <label>40 kWe FSP Reactors <strong id="valFsp">2</strong></label>
+          <input type="range" id="inFsp" min="0" max="35" step="1" value="2" />
+        </div>
+        <div class="control-row">
+          <label>Solar Array Area <strong id="valSolar">0 m²</strong></label>
+          <input type="range" id="inSolar" min="0" max="4000" step="20" value="0" />
+        </div>
+        <div class="control-row">
+          <label>Li-Ion Battery <strong id="valBatt">0.2 MWh</strong></label>
+          <input type="range" id="inBatt" min="0" max="12" step="0.2" value="0.2" />
+        </div>
+
+        <div class="section-lbl">Crew, ECLSS &amp; ISRU (BVAD · TG-0603/0606)</div>
+        <div class="control-row">
+          <label>Crew Size <strong id="valCrew">4</strong></label>
+          <input type="range" id="inCrew" min="2" max="12" step="1" value="4" />
+        </div>
+        <div class="control-row">
+          <label>ECLSS Closure</label>
+          <select id="inEclss">
+            <option value="open">Open-Loop (75% H₂O / 42% O₂)</option>
+            <option value="closed" selected>Closed-Loop (95% H₂O / 85% O₂)</option>
+            <option value="hydroponics">Closed + Hydroponics (+4 kWe/crew)</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label>ISRU Plant Power <strong id="valIsru">25 kW</strong></label>
+          <input type="range" id="inIsru" min="0" max="1200" step="5" value="25" />
+        </div>
+        <div class="control-row">
+          <label>Propellant Goal &amp; Tank <strong id="valTargetProp">15 t</strong></label>
+          <select id="inTargetProp">
+            <option value="15">15 t — Lunar Lander / Depot</option>
+            <option value="30">30 t — Mars Ascent Vehicle (MAV)</option>
+            <option value="100">100 t — Regional Cargo Hopper</option>
+            <option value="1200">1,200 t — Full Starship Refuel</option>
+          </select>
+        </div>
+
+        <div class="section-lbl">NASA Dec 2026 Long-Pole Toggles</div>
+        <label class="toggle-row">
+          <input type="checkbox" id="inZbo" checked />
+          <span><strong>Active ZBO Cryocooler</strong> <small>(TG-1106 · stops LH₂/CH₄/LOX boil-off)</small></span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="inDust" checked />
+          <span><strong>Sintered Pad + Dust Shield</strong> <small>(TG-0801/0802 · −85% solar &amp; −80% rad fouling)</small></span>
+        </label>
+
+        <div class="disclosure">
+          Grounded in NASA Dec 17, 2026 Human Exploration Architecture, BVAD, FSP, DRA 5.0-derived Sabatier, Appelbaum-Flood Mars solar, LRO/LCROSS &amp; MCS/THEMIS/SHARAD. 3D layout is a compressed schematic (real FSP uses ~1 km standoff). An AI coding agent helped build the physics &amp; 3D code; no aerospace engineer has reviewed it yet.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Telemetry & Mass Trade Comparison Panel -->
+    <aside class="panel right-panel" id="rightPanel">
+      <div class="panel-head">
+        <span class="mono-kicker">TELEMETRY &amp; MASS TRADE MATRIX</span>
+        <button class="mini-toggle" id="btnCollapseRight" title="Toggle panel">−</button>
+      </div>
+      <div class="panel-body" id="rightBody">
+        <div class="chart-wrap">
+          <div class="chart-head">
+            <span>Avg Power (kW) &amp; Usable Fuel (t)</span>
+            <span class="chart-legend"><i class="leg-gen"></i>Gen <i class="leg-prop"></i>Fuel <i class="leg-ev"></i>Event</span>
+          </div>
+          <canvas id="telemetryChart" width="330" height="146"></canvas>
+        </div>
+
+        <div class="section-lbl">Mass, Thermal &amp; Excavation Summary</div>
+        <div class="metric-grid" id="detailMetrics"></div>
+
+        <div class="section-lbl">Architecture Comparison (Total Landed Mass)</div>
+        <div class="trade-list" id="tradeList"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom Interactive Timeline Scrubber -->
+    <footer class="timeline-bar">
+      <button class="play-btn" id="btnPlay">▶ Play</button>
+      <div class="time-readout">
+        <strong id="timeDay">Day 013 / 365</strong>
+        <span id="timeState" class="time-state">Sunlit</span>
+      </div>
+      <div class="scrubber-wrap">
+        <div class="event-marker" id="eventMarker"></div>
+        <input type="range" id="inTime" min="0" max="364" step="1" value="12" />
+      </div>
+      <button class="chip-btn event-jump" id="btnJumpEvent">Jump to 120h Shadow</button>
+    </footer>
+
+    <!-- NASA Sources & Limitations Modal -->
+    <dialog id="sourcesDialog" class="modal">
+      <div class="modal-head">
+        <div>
+          <div class="mono-kicker">PRIMARY CITATIONS &amp; HONEST LIMITS</div>
+          <h2>NASA Dec 17, 2026 Baselines &amp; Model Scope</h2>
+        </div>
+        <button class="chip-btn" id="btnCloseSources">Close</button>
+      </div>
+      <div class="modal-content" id="sourcesContent"></div>
+    </dialog>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

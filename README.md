@@ -1,5 +1,14 @@
 # SELENIA — Moon & Mars Sustainable Base Simulator (`v0.2`)
 
+## Live Web Simulator (MVP)
+
+- **Try it in your browser (zero install, ~2.3 MB):** https://selenia-web.vercel.app
+- **Audited pure-JS physics engine:** [`web/src/engine/physics.js`](web/src/engine/physics.js) · [`web/src/engine/nasa_baselines.js`](web/src/engine/nasa_baselines.js) · [`web/tests/physics.test.mjs`](web/tests/physics.test.mjs) (`11/11` tests passing)
+- **Web MVP docs & scope:** [`web/README.md`](web/README.md)
+
+---
+
+
 ![SELENIA Moon and Mars base simulator title screen](docs/screenshots/mars-title.png)
 
 **How can we design a sustainable Moon base (Shackleton Rim) and a sustainable Mars base (Arcadia Planitia) that are genuinely worth building for humanity — what breaks first, how much Earth resupply can local resources cut, and which hardware transfers directly from the Moon to Mars?**
