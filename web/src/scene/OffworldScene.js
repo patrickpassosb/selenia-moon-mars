@@ -2,24 +2,25 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { createStarshipModel } from "./StarshipMesh.js";
 
-// Aerospace PBR material palette calibrated for ACES Filmic low-angle polar lighting
+// Realistic NASA / SpaceX flight-hardware PBR palette (titanium, satin white thermal coat, Kapton gold, anodized charcoal — ZERO cartoonish bright neon plastics!)
 const PAINT = {
-  Ceramic_White: 0xf0f3f7,
-  Steel_Hull: 0xcbd5df,
-  Steel_Dark: 0x434f5e,
-  TPS_Black: 0x1a2029,
-  MLI_Gold: 0xf2b03e,
-  SpaceX_Orange: 0xf46026,
-  Cryo_Blue: 0x3596ff,
-  Plant_Green: 0x19475c,
-  Solar_Cell: 0x102342,
+  Ceramic_White: 0xe9eef4,
+  Steel_Hull: 0xb8c2ce,
+  Steel_Dark: 0x262c35,
+  TPS_Black: 0x161920,
+  MLI_Gold: 0xc99a45,
+  SpaceX_Orange: 0xb85832, // Restrained aerospace copper/terracotta accent instead of toy neon orange!
+  Cryo_Blue: 0x4b749f,
+  Plant_Green: 0x233845,
+  Solar_Cell: 0x121d33,
 };
 const LAMPS = {
-  Glow_Rad: 0xff6e24,
-  Glow_Hydro: 0x4de8f8,
-  Glow_Warm: 0xffd28e,
-  Glow_Cyan: 0x6ce8ff,
+  Glow_Rad: 0xc86432,
+  Glow_Hydro: 0x7cb8c9,
+  Glow_Warm: 0xe6c896,
+  Glow_Cyan: 0x8db4cc,
 };
 
 function hash2(x, z) {
@@ -70,14 +71,20 @@ export function terrainHeight(x, z) {
 }
 
 const CAMERA_PRESETS = {
-  hero: { pos: [-24, 17.5, 48], target: [2.5, 2.2, -4] },
-  heroMobile: { pos: [-16, 26, 76], target: [2.5, 1.5, -4] },
-  top: { pos: [-3, 64, 54], target: [4, 0, -4] },
-  starship: { pos: [-24, 10.5, 20], target: [-12, 4.8, 0] },
-  fsp: { pos: [-11, 9.5, 17], target: [0, 3.0, 1] },
-  isru: { pos: [24, 11.5, 21], target: [19, 2.4, -1] },
-  habitat: { pos: [-14, 10.5, -5], target: [3, 2.6, -19] },
-  radiators: { pos: [23, 9.5, 22], target: [11, 3.4, 7.5] },
+  // Pull hero camera back so the FULL 50m Starship HLS (pad to docking nosecap!) sits cleanly inside 1200x675!
+  hero: { pos: [-30, 18.5, 56], target: [2.0, 5.4, -3] },
+  heroMobile: { pos: [-18, 28, 82], target: [2.5, 4.0, -4] },
+  top: { pos: [-3, 66, 56], target: [4, 0, -4] },
+  starship: { pos: [-31, 13.5, 31], target: [-12, 8.8, 0] },
+  fsp: { pos: [-11, 9.5, 17], target: [0, 3.2, 1] },
+  solar: { pos: [35, 14.5, -2], target: [22, 6.2, -16] },
+  battery: { pos: [-22, 8.5, 23], target: [-12, 2.6, 11.5] },
+  drill: { pos: [39, 10.5, 15], target: [27, 2.4, 0] },
+  isru: { pos: [24, 10.5, 19], target: [15, 2.6, -2] },
+  habitat: { pos: [-14, 10.5, -5], target: [3, 2.8, -19] },
+  radiators: { pos: [23, 9.5, 22], target: [11, 3.6, 7.5] },
+  sinter: { pos: [-14, 8.5, 24], target: [-4, 2.5, 10.5] },
+  rover: { pos: [14, 8.5, 30], target: [10, 1.5, 17] },
 };
 
 export class OffworldScene {
@@ -87,13 +94,19 @@ export class OffworldScene {
     this.onAnchorsUpdate = onAnchorsUpdate;
 
     this.worldId = "moon";
-    this._coloredWorld = null;
+    this.hasLocalIce = true;
+    this._coloredKey = null;
     this.stormLevel = 0;
     this.eclipseDark = false;
     this.activeCamPreset = "hero";
     this.selectedModuleId = null;
     this.elapsed = 0;
     this._shadowTick = 0;
+    this.active = true;
+    this._disposed = false;
+    this._rafId = null;
+    this._lastHoverPickMs = 0;
+    this.sidebarOffsetPx = 0;
     this.threeClock = new THREE.Clock();
 
     this.glbs = new Map();
@@ -174,14 +187,28 @@ export class OffworldScene {
     this.scene.add(this.cablesGroup);
     this.scene.add(this.fxGroup);
 
+    this._onResizeBound = () => this._onResize();
+    this._tickBound = () => this._animate();
+    this._onContextLostBound = (e) => {
+      e.preventDefault();
+      this._stopLoop();
+    };
+    this._onContextRestoredBound = () => {
+      this.renderer.shadowMap.needsUpdate = true;
+      if (this.active && !this._disposed) this._startLoop();
+    };
+
     this._bindPointerPick();
-    window.addEventListener("resize", () => this._onResize());
-    this._loadAllModels().then(() => {
+    this.renderer.domElement.addEventListener("webglcontextlost", this._onContextLostBound);
+    this.renderer.domElement.addEventListener("webglcontextrestored", this._onContextRestoredBound);
+    window.addEventListener("resize", this._onResizeBound);
+    this.ready = this._loadAllModels().then(() => {
+      if (this._disposed) return;
       this._buildStaticPadAndRover();
       if (this._pendingConfig) this.updateBase(this._pendingConfig, this._pendingResult);
       this.renderer.shadowMap.needsUpdate = true;
     });
-    this._animate();
+    this._startLoop();
   }
 
   _createSharedGeos() {
@@ -399,28 +426,58 @@ export class OffworldScene {
     geo.computeVertexNormals();
     this.terrainGeo = geo;
 
+    this.marsRegolithMap = this._loadTex("lunar_regolith_albedo.webp", true, 18);
+    this.moonRegolithMap = this._createNeutralLunarTexture();
+
     this.terrainMat = new THREE.MeshStandardMaterial({
-      map: this._loadTex("lunar_regolith_albedo.webp", true, 18),
+      map: this.moonRegolithMap,
       normalMap: this._loadTex("lunar_regolith_normal_gl.webp", false, 18),
-      normalScale: new THREE.Vector2(1.35, 1.35),
+      normalScale: new THREE.Vector2(1.45, 1.45),
       roughnessMap: this._loadTex("lunar_regolith_roughness.webp", false, 18),
-      roughness: 0.95,
+      roughness: 0.96,
       metalness: 0.02,
       vertexColors: true,
-      color: 0xaeb7c4,
+      color: 0xd0d6e0,
     });
     const terrain = new THREE.Mesh(geo, this.terrainMat);
     terrain.receiveShadow = true;
     this.scene.add(terrain);
 
     this.cliffMat = new THREE.MeshStandardMaterial({
-      map: this._loadTex("lunar_cliff_albedo.webp", true, 4),
+      map: this.moonRegolithMap,
       normalMap: this._loadTex("lunar_cliff_normal_gl.webp", false, 4),
       roughnessMap: this._loadTex("lunar_cliff_roughness.webp", false, 4),
       roughness: 0.95,
       metalness: 0.03,
-      color: 0x6f7682,
+      color: 0x767f8c,
     });
+  }
+
+  _createNeutralLunarTexture() {
+    const sz = 256;
+    const c = document.createElement("canvas");
+    c.width = sz;
+    c.height = sz;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(sz, sz);
+    const d = img.data;
+    for (let y = 0; y < sz; y++) {
+      for (let x = 0; x < sz; x++) {
+        const n = fbm(x * 0.14, y * 0.14) * 0.55 + fbm(x * 0.42 + 17, y * 0.42 + 9) * 0.25 + (hash2(x, y) - 0.5) * 0.16;
+        const v = Math.max(76, Math.min(205, Math.round(138 + n * 62)));
+        const idx = (y * sz + x) * 4;
+        d[idx] = v;
+        d[idx + 1] = v + 1;
+        d[idx + 2] = v + 4;
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(18, 18);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
 
   _initBoulders() {
@@ -481,7 +538,6 @@ export class OffworldScene {
 
   async _loadAllModels() {
     const names = [
-      "starship_hls",
       "mars_pad_gantry",
       "kilopower_krusty",
       "radiator_base",
@@ -581,16 +637,33 @@ export class OffworldScene {
   }
 
   _buildStaticPadAndRover() {
-    this.starshipHolder = this._spawnModel("starship_hls", 10.65, -12, 0, -1.05, this.scene, "starship");
+    // Authentic, real-proportion SpaceX Starship HLS (Moon) & Starship Block 3 (Mars)!
+    this.starshipHolder = new THREE.Group();
+    this.starshipHolder.position.set(-12, terrainHeight(-12, 0), 0);
     this._addFoundationPad(this.starshipHolder, "large", true, "starship");
-    const beacon = new THREE.PointLight(0x6ddfff, 7, 16);
-    beacon.position.set(2.5, 2.5, 3.5);
+
+    this.starshipMoonModel = createStarshipModel("moon");
+    this.starshipMoonModel.rotation.y = -0.35; // Face glowing panoramic crew windows + elevator directly toward Hero & Starship cameras!
+    this._tagPickable(this.starshipMoonModel, "starship");
+    this.starshipHolder.add(this.starshipMoonModel);
+
+    this.starshipMarsModel = createStarshipModel("mars");
+    this.starshipMarsModel.rotation.y = -0.52; // 3/4 SpaceX hero angle: gleaming stainless hull + black TPS edge + swept forward & aft flaps!
+    this.starshipMarsModel.visible = this.worldId === "mars";
+    this._tagPickable(this.starshipMarsModel, "starship");
+    this.starshipHolder.add(this.starshipMarsModel);
+
+    this.starshipMoonModel.visible = this.worldId !== "mars";
+
+    const beacon = new THREE.PointLight(0x6ddfff, 7, 18);
+    beacon.position.set(2.5, 4.5, 4.5);
     this.starshipHolder.add(beacon);
+    this.scene.add(this.starshipHolder);
 
     this.marsGantryHolder = this._spawnModel("mars_pad_gantry", 10.0, -21.5, 2.5, 0.35, this.scene, "starship");
     this.marsGantryHolder.visible = this.worldId === "mars";
 
-    this.rover = this._spawnModel("ltv_rover", 6.2, 2, 16, 0.2, this.scene);
+    this.rover = this._spawnModel("ltv_rover", 6.2, 2, 16, 0.2, this.scene, "rover");
     const headLight = new THREE.PointLight(0x63eaff, 6, 14);
     headLight.position.set(1.6, 1.3, 0);
     this.rover.add(headLight);
@@ -703,13 +776,17 @@ export class OffworldScene {
     this.warningHalos = [];
     this.moduleAnchors.clear();
 
-    // Reset dynamic pickables while keeping static Starship pickables
+    // Reset dynamic pickables while keeping static Starship & Rover pickables
     this.pickables = [];
     if (this.starshipHolder) this._tagPickable(this.starshipHolder, "starship");
     if (this.marsGantryHolder) this._tagPickable(this.marsGantryHolder, "starship");
+    if (this.rover) this._tagPickable(this.rover, "rover");
 
-    const cableColor = cfg.world === "mars" ? 0xff9e64 : 0x52dcff;
-    this.moduleAnchors.set("starship", new THREE.Vector3(-12, terrainHeight(-12, 0) + 12.2, 0));
+    const cableColor = cfg.world === "mars" ? 0xb8865c : 0x94a3b8;
+    this.moduleAnchors.set("starship", new THREE.Vector3(-12, terrainHeight(-12, 0) + 16.8, 0));
+    if (this.rover) {
+      this.moduleAnchors.set("rover", new THREE.Vector3(this.rover.position.x, this.rover.position.y + 3.4, this.rover.position.z));
+    }
 
     // 1. Shielded Habitat (0, -23.5)
     const hab = this._spawnModel("habitat_dome", 9.0, 0, -23.5, -0.75, this.dynamicGroup, "habitat");
@@ -758,13 +835,13 @@ export class OffworldScene {
       const glow = new THREE.PointLight(0xff8e3c, 9, 16);
       glow.position.set(0, 3.6, 0);
       fsp.add(glow);
-      this._addCable(rx, rz, 0, -23.5, 0xffa64d);
+      this._addCable(rx, rz, 0, -23.5, 0xb8865c);
     }
     if (visualFsp > 0) {
       this.moduleAnchors.set("fsp", new THREE.Vector3(0, terrainHeight(0, 1) + 7.2, 1));
     }
 
-    // 4. Deployable Thermal Radiators (more refined emissive glow, less neon orange)
+    // 4. Deployable Thermal Radiators (authentic ISS / NASA silver-white composite heat-rejection louver panels, NOT neon-orange billboards!)
     const radSlots = [
       [11, 7.5],
       [-37, -6],
@@ -776,15 +853,16 @@ export class OffworldScene {
       const [rx, rz] = radSlots[i];
       const rad = this._spawnModel("radiator_base", 8.2, rx, rz, 0.25, this.dynamicGroup, "radiators");
       this._addFoundationPad(rad, "small", false, "radiators");
+      // Authentic NASA white-silver high-emissivity coating with subtle warm infrared shimmer when heavily loaded
       const finMat = new THREE.MeshStandardMaterial({
-        color: 0x9c4526,
-        emissive: 0xe65c1e,
-        emissiveIntensity: 0.28 + heatNorm * 0.72,
-        roughness: 0.45,
-        metalness: 0.35,
+        color: 0xd8dfe8,
+        emissive: 0x8f3f22,
+        emissiveIntensity: 0.04 + heatNorm * 0.14,
+        roughness: 0.36,
+        metalness: 0.55,
       });
       for (const side of [-1, 1]) {
-        const frame = new THREE.Mesh(this.sharedGeos.radFrame, this._getStyledMaterial("Steel_Hull"));
+        const frame = new THREE.Mesh(this.sharedGeos.radFrame, this._getStyledMaterial("Steel_Dark"));
         frame.position.set(side * 2.4, 4.1, 0);
         frame.castShadow = true;
         frame.userData.moduleId = "radiators";
@@ -796,11 +874,11 @@ export class OffworldScene {
         this.pickables.push(core);
         rad.add(core);
       }
-      this._addCable(rx, rz, radTargetX, radTargetZ, 0xe87b3c);
+      this._addCable(rx, rz, radTargetX, radTargetZ, 0x94a3b8);
     }
     this.moduleAnchors.set("radiators", new THREE.Vector3(10.5, terrainHeight(11, 7.5) + 8.6, 7.5));
 
-    // 5. Solar Arrays
+    // 5. Solar Arrays (distinct clickable "solar" module!)
     if (cfg.solarM2 > 0) {
       const solarSlots = [
         [22, -16],
@@ -811,10 +889,12 @@ export class OffworldScene {
       const visualSolar = Math.min(4, Math.max(1, Math.ceil(cfg.solarM2 / 400)));
       for (let i = 0; i < visualSolar; i++) {
         const [sx, sz] = solarSlots[i];
-        const sol = this._spawnModel("solar_base", 8.4, sx, sz, 0, this.dynamicGroup, "fsp");
-        this._addFoundationPad(sol, "small", false, "fsp");
+        const sol = this._spawnModel("solar_base", 8.4, sx, sz, 0, this.dynamicGroup, "solar");
+        this._addFoundationPad(sol, "small", false, "solar");
         const mast = new THREE.Mesh(this.sharedGeos.solarMast, this._getStyledMaterial("Steel_Hull"));
         mast.position.y = 3.0;
+        mast.userData.moduleId = "solar";
+        this.pickables.push(mast);
         sol.add(mast);
         const pivot = new THREE.Group();
         pivot.position.y = 5.7;
@@ -823,7 +903,7 @@ export class OffworldScene {
           const wing = new THREE.Mesh(this.sharedGeos.solarWing, this._getStyledMaterial("Solar_Cell"));
           wing.position.set(side * 2.75, 0, 0);
           wing.castShadow = true;
-          wing.userData.moduleId = "fsp";
+          wing.userData.moduleId = "solar";
           this.pickables.push(wing);
           pivot.add(wing);
         }
@@ -831,26 +911,32 @@ export class OffworldScene {
         this.solarPivots.push(pivot);
         this._addCable(sx, sz, 0, -23.5, 0xffd166);
       }
-      if (!this.moduleAnchors.has("fsp")) {
-        this.moduleAnchors.set("fsp", new THREE.Vector3(22, terrainHeight(22, -16) + 11.2, -16));
-      }
+      this.moduleAnchors.set("solar", new THREE.Vector3(22, terrainHeight(22, -16) + 11.4, -16));
     }
 
-    // 6. Battery Bank
-    if (cfg.batteryMwh >= 0.4) {
-      const batt = this._spawnModel("megapack_bank", 7.2, -12, 11.5, 0.35, this.dynamicGroup, "fsp");
-      this._addFoundationPad(batt, "small", false, "fsp");
+    // 6. Battery Bank (distinct clickable "battery" module!)
+    if (cfg.batteryMwh >= 0.2) {
+      const batt = this._spawnModel("megapack_bank", 7.2, -12, 11.5, 0.35, this.dynamicGroup, "battery");
+      this._addFoundationPad(batt, "small", false, "battery");
       this._addCable(-12, 11.5, -12, 0, cableColor);
+      this.moduleAnchors.set("battery", new THREE.Vector3(-12, terrainHeight(-12, 11.5) + 4.4, 11.5));
     }
 
-    // 7. ISRU Excavation in Ice Crater (27, 0) + Chemical / Cryo Plant (15, -2)
+    // 7. ISRU Ice Cracker / Excavator in Ice Crater (27, 0) + Chemical / Cryo Fuel Plant (15, -2)
+    const siteHasIce = cfg.siteHasLocalIce !== false;
+    this.hasLocalIce = siteHasIce;
+    this._recolorTerrain(cfg.world, siteHasIce);
+
     if (cfg.isruOn && cfg.isruPowerKw > 0) {
-      const drill = this._spawnModel("ice_drill_gantry", 8.0, 27, 0, -0.5, this.dynamicGroup, "isru");
-      this._addFoundationPad(drill, "med", false, "isru");
+      const moonTooDeep = cfg.world === "moon" && Number(cfg.moonIceDepthM ?? 0.5) > 2.5;
+      const iceBlocked = !siteHasIce || moonTooDeep;
+
+      const drill = this._spawnModel("ice_drill_gantry", 8.0, 27, 0, -0.5, this.dynamicGroup, "drill");
+      this._addFoundationPad(drill, "med", false, "drill");
       const chem = this._spawnModel("electrolyzer_soxe", 8.3, 15, -2, 0.2, this.dynamicGroup, "isru");
       this._addFoundationPad(chem, "med", false, "isru");
-      const zboColor = cfg.zboCryo ? 0x2dccff : 0xff3838;
-      const chemGlow = new THREE.PointLight(zboColor, cfg.zboCryo ? 9 : 7, 16);
+      const zboColor = iceBlocked || !cfg.zboCryo ? 0xff3838 : 0x2dccff;
+      const chemGlow = new THREE.PointLight(zboColor, !iceBlocked && cfg.zboCryo ? 9 : 7, 16);
       chemGlow.position.set(0, 3.2, 2.2);
       chem.add(chemGlow);
       const zboOrb = new THREE.Mesh(
@@ -859,45 +945,77 @@ export class OffworldScene {
       );
       zboOrb.position.set(0, 4.9, 0);
       chem.add(zboOrb);
-      this._addCable(27, 0, 15, -2, zboColor);
-      this._addCable(15, -2, -12, 0, zboColor);
-      this.moduleAnchors.set("isru", new THREE.Vector3(21.5, terrainHeight(15, -2) + 5.6, -1.0));
+      this._addCable(27, 0, 15, -2, zboColor, !iceBlocked);
+      this._addCable(15, -2, -12, 0, zboColor, !iceBlocked);
+      this.moduleAnchors.set("drill", new THREE.Vector3(27, terrainHeight(27, 0) + 5.8, 0));
+      this.moduleAnchors.set("isru", new THREE.Vector3(15, terrainHeight(15, -2) + 6.0, -2));
 
-      // Diegetic boil-off vapor plume when Active ZBO is OFF!
-      if (!cfg.zboCryo) {
+      // Diegetic boil-off vapor plume when Active ZBO is OFF (and fuel is actually being made)!
+      if (!cfg.zboCryo && !iceBlocked) {
         this._addBoiloffPlume(15, -2);
       }
 
-      // Moon-specific Lunarlink relay arc OR comms/Diviner warning halo
-      if (cfg.world === "moon") {
-        const tooDeep = Number(cfg.moonIceDepthM ?? 0.5) > 2.5;
-        if (tooDeep) {
-          const halo = new THREE.Mesh(
-            this.sharedGeos.warnRing,
-            new THREE.MeshBasicMaterial({ color: 0xff3838, transparent: true, opacity: 0.85 }),
-          );
-          halo.rotation.x = Math.PI / 2;
-          halo.position.set(27, terrainHeight(27, 0) + 0.6, 0);
-          this.fxGroup.add(halo);
-          this.warningHalos.push(halo);
-        } else {
-          this._addLunarlinkArc(27, 0, Boolean(cfg.lunarlinkRelay ?? true));
-        }
+      // Blocked-ice warning halo (Moon Diviner >2.5m OR Mars dry equatorial sites with no shallow ice)
+      if (iceBlocked) {
+        const halo = new THREE.Mesh(
+          this.sharedGeos.warnRing,
+          new THREE.MeshBasicMaterial({ color: 0xff3838, transparent: true, opacity: 0.85 }),
+        );
+        halo.rotation.x = Math.PI / 2;
+        halo.position.set(27, terrainHeight(27, 0) + 0.6, 0);
+        this.fxGroup.add(halo);
+        this.warningHalos.push(halo);
+      } else if (cfg.world === "moon") {
+        this._addLunarlinkArc(27, 0, Boolean(cfg.lunarlinkRelay ?? true));
       }
     }
 
     // 8. Sintered Regolith Pad / Dust Mitigation Plant (-4, 10.5)
     if (cfg.dustShield) {
-      const sinter = this._spawnModel("mre_sinter_plant", 8.4, -4, 10.5, 0.25, this.dynamicGroup, "starship");
-      this._addFoundationPad(sinter, "small", false, "starship");
+      const sinter = this._spawnModel("mre_sinter_plant", 8.4, -4, 10.5, 0.25, this.dynamicGroup, "sinter");
+      this._addFoundationPad(sinter, "small", false, "sinter");
       this._addCable(-4, 10.5, -12, 0, 0xffb797, false);
+      this.moduleAnchors.set("sinter", new THREE.Vector3(-4, terrainHeight(-4, 10.5) + 4.8, 10.5));
     }
 
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  setEnvironment(worldId, inEvent, sunlit) {
+  _recolorTerrain(worldId, hasLocalIce = true) {
+    const isMars = worldId === "mars";
+    const key = `${worldId}:${hasLocalIce ? 1 : 0}`;
+    if (this._coloredKey === key) return;
+    this._coloredKey = key;
+    this.terrainMat.map = isMars ? this.marsRegolithMap : this.moonRegolithMap;
+    this.cliffMat.map = isMars ? this.marsRegolithMap : this.moonRegolithMap;
+    this.terrainMat.needsUpdate = true;
+    this.cliffMat.needsUpdate = true;
+    const colAttr = this.terrainGeo.attributes.color;
+    for (let i = 0; i < colAttr.count; i++) {
+      const ice = hasLocalIce ? this._terrainBaseIce[i] : 0.0;
+      if (isMars) {
+        colAttr.setXYZ(
+          i,
+          0.84 * (1 - ice * 0.28) + ice * 0.45,
+          0.45 * (1 - ice * 0.15) + ice * 0.52,
+          0.27 * (1 - ice * 0.1) + ice * 0.62,
+        );
+      } else {
+        // Authentic Apollo silver-slate lunar regolith with icy blue-white PSR crater glint when cold-trap ice is present
+        colAttr.setXYZ(
+          i,
+          0.70 * (1 - ice * 0.50) + ice * 0.28,
+          0.72 * (1 - ice * 0.20) + ice * 0.54,
+          0.75 * (1 - ice * 0.05) + ice * 0.84,
+        );
+      }
+    }
+    colAttr.needsUpdate = true;
+  }
+
+  setEnvironment(worldId, inEvent, sunlit, hasLocalIce = this.hasLocalIce) {
     this.worldId = worldId;
+    this.hasLocalIce = Boolean(hasLocalIce);
     const isMars = worldId === "mars";
     this.stormLevel = isMars && inEvent ? 1.0 : 0.0;
     const isMarsNight = isMars && !sunlit;
@@ -906,34 +1024,13 @@ export class OffworldScene {
     this.lunarSkyGroup.visible = !isMars;
     this.marsSkyDome.visible = isMars;
     if (this.marsGantryHolder) this.marsGantryHolder.visible = isMars;
+    if (this.starshipMoonModel) this.starshipMoonModel.visible = !isMars;
+    if (this.starshipMarsModel) this.starshipMarsModel.visible = isMars;
 
     this.marsSkyMat.uniforms.uStorm.value = this.stormLevel;
     this.marsSkyMat.uniforms.uNight.value = isMarsNight ? 1.0 : 0.0;
 
-    if (this._coloredWorld !== worldId) {
-      this._coloredWorld = worldId;
-      const colAttr = this.terrainGeo.attributes.color;
-      for (let i = 0; i < colAttr.count; i++) {
-        const ice = this._terrainBaseIce[i];
-        if (isMars) {
-          colAttr.setXYZ(
-            i,
-            0.84 * (1 - ice * 0.28) + ice * 0.45,
-            0.45 * (1 - ice * 0.15) + ice * 0.52,
-            0.27 * (1 - ice * 0.1) + ice * 0.62,
-          );
-        } else {
-          // Crisp lunar anorthosite grey with subtle icy blue PSR crater floor
-          colAttr.setXYZ(
-            i,
-            0.64 * (1 - ice * 0.52) + ice * 0.22,
-            0.66 * (1 - ice * 0.22) + ice * 0.48,
-            0.70 * (1 - ice * 0.05) + ice * 0.78,
-          );
-        }
-      }
-      colAttr.needsUpdate = true;
-    }
+    this._recolorTerrain(worldId, this.hasLocalIce);
 
     if (isMars) {
       this.terrainMat.color.setHex(this.stormLevel > 0.5 ? 0xc97b52 : 0xe39f78);
@@ -946,7 +1043,7 @@ export class OffworldScene {
       this.hemi.color.setHex(isMarsNight ? 0x2a354d : this.stormLevel > 0.5 ? 0xb5592b : 0xdf9467);
       this.hemi.groundColor.setHex(isMarsNight ? 0x0b0a0e : 0x3a1c11);
       this.hemi.intensity = isMarsNight ? 0.22 : this.stormLevel > 0.5 ? 0.68 : 0.52;
-      this.scene.environmentIntensity = isMarsNight ? 0.10 : 0.20;
+      this.scene.environmentIntensity = isMarsNight ? 0.12 : 0.36;
       this.marsFog.color.setHex(isMarsNight ? 0x161218 : this.stormLevel > 0.5 ? 0xa34c24 : 0x9e5836);
       this.marsFog.density = isMarsNight ? 0.0045 : this.stormLevel > 0.5 ? 0.0155 : 0.0026;
       this.scene.fog = this.marsFog;
@@ -992,12 +1089,50 @@ export class OffworldScene {
     return next === "top";
   }
 
+  setActive(isActive) {
+    this.active = Boolean(isActive);
+    if (this.active) {
+      this._onResize();
+      this._startLoop();
+    } else {
+      this._stopLoop();
+    }
+  }
+
+  setSidebarOffset(px) {
+    this.sidebarOffsetPx = px;
+    this._onResize();
+  }
+
+  _isObjectVisible(obj) {
+    let cur = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
   _bindPointerPick() {
     const el = this.renderer.domElement;
-    el.addEventListener("pointerdown", (e) => {
+    this._onPointerDownBound = (e) => {
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
-    });
-    el.addEventListener("pointerup", (e) => {
+    };
+    this._onPointerMoveBound = (e) => {
+      if (!this.active || !this.pickables.length || e.buttons) return;
+      const now = performance.now();
+      if (now - this._lastHoverPickMs < 60) return;
+      this._lastHoverPickMs = now;
+      const rect = el.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      this.raycaster.setFromCamera(ndc, this.camera);
+      const hits = this.raycaster.intersectObjects(this.pickables, false);
+      el.style.cursor = hits.some((h) => h.object.userData?.moduleId && this._isObjectVisible(h.object)) ? "pointer" : "grab";
+    };
+    this._onPointerUpBound = (e) => {
       if (!this.pointerDownPos) return;
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
       this.pointerDownPos = null;
@@ -1010,13 +1145,16 @@ export class OffworldScene {
       );
       this.raycaster.setFromCamera(ndc, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const hitMod = hits.find((h) => h.object.userData?.moduleId)?.object.userData.moduleId || null;
+      const hitMod = hits.find((h) => h.object.userData?.moduleId && this._isObjectVisible(h.object))?.object.userData.moduleId || null;
       if (hitMod) {
         this.selectedModuleId = hitMod;
         this.focusCamera(hitMod);
         this.onSelectModule?.(hitMod);
       }
-    });
+    };
+    el.addEventListener("pointerdown", this._onPointerDownBound);
+    el.addEventListener("pointermove", this._onPointerMoveBound);
+    el.addEventListener("pointerup", this._onPointerUpBound);
   }
 
   _projectAnchors() {
@@ -1029,7 +1167,7 @@ export class OffworldScene {
       const inFront = this._tmpVec.z >= -1 && this._tmpVec.z <= 1;
       const x = (this._tmpVec.x * 0.5 + 0.5) * w;
       const y = (-this._tmpVec.y * 0.5 + 0.5) * h;
-      const onScreen = inFront && x > 24 && x < w - 24 && y > 62 && y < h - 64;
+      const onScreen = inFront && x > 24 && x < w - 24 && y > 56 && y < h - 68;
       out[id] = { x, y, visible: onScreen };
     }
     this.onAnchorsUpdate(out);
@@ -1040,12 +1178,32 @@ export class OffworldScene {
     const aspect = w / h;
     this.camera.fov = aspect < 0.85 ? 52 : 44;
     this.camera.aspect = aspect;
+    if (w > 860 && this.sidebarOffsetPx > 0) {
+      this.camera.setViewOffset(w, h, -this.sidebarOffsetPx, 0, w, h);
+    } else {
+      this.camera.clearViewOffset();
+    }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }
 
+  _startLoop() {
+    if (this._disposed || !this.active || this._rafId !== null) return;
+    this.threeClock.getDelta();
+    this._rafId = requestAnimationFrame(this._tickBound);
+  }
+
+  _stopLoop() {
+    if (this._rafId !== null) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+  }
+
   _animate() {
-    requestAnimationFrame(() => this._animate());
+    this._rafId = null;
+    if (this._disposed || !this.active) return;
+    this._rafId = requestAnimationFrame(this._tickBound);
     const dt = Math.min(this.threeClock.getDelta(), 0.1);
     this.elapsed += dt;
 
@@ -1069,6 +1227,7 @@ export class OffworldScene {
       const nextZ = 16.5 + Math.sin(tNext * Math.PI) * 2.2;
       this.rover.position.set(rx, terrainHeight(rx, rz) + 0.05, rz);
       this.rover.rotation.y = Math.atan2(-(nextZ - rz), nextX - rx);
+      this.moduleAnchors.set("rover", new THREE.Vector3(rx, terrainHeight(rx, rz) + 3.4, rz));
     }
 
     for (const p of this.solarPivots) {
@@ -1117,5 +1276,31 @@ export class OffworldScene {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this._projectAnchors();
+  }
+
+  dispose() {
+    this._disposed = true;
+    this._stopLoop();
+    window.removeEventListener("resize", this._onResizeBound);
+    const el = this.renderer.domElement;
+    el.removeEventListener("pointerdown", this._onPointerDownBound);
+    el.removeEventListener("pointermove", this._onPointerMoveBound);
+    el.removeEventListener("pointerup", this._onPointerUpBound);
+    el.removeEventListener("webglcontextlost", this._onContextLostBound);
+    el.removeEventListener("webglcontextrestored", this._onContextRestoredBound);
+    this._disposeGroup(this.dynamicGroup);
+    this._disposeGroup(this.cablesGroup);
+    this._disposeGroup(this.fxGroup);
+    for (const g of Object.values(this.sharedGeos)) g.dispose();
+    for (const m of this.matCache.values()) m.dispose();
+    for (const g of this.glbGeos) g.dispose();
+    this.terrainGeo?.dispose();
+    this.terrainMat?.dispose();
+    this.cliffMat?.dispose();
+    this.moonRegolithMap?.dispose();
+    this.marsRegolithMap?.dispose();
+    this.controls.dispose();
+    this.renderer.dispose();
+    el.remove();
   }
 }

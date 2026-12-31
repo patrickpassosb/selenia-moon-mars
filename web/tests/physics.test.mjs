@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, WORLDS } from "../src/engine/nasa_baselines.js";
-import { activeZboPowerKw, lunarIsruEnergy, radiatorKwPerM2, runTradeComparison, simulateBase, solarEnvironment } from "../src/engine/physics.js";
+import { activeZboPowerKw, buildSiteWorld, evaluateAllSites, lunarIsruEnergy, radiatorKwPerM2, runTradeComparison, simulateBase, simulateSite, solarEnvironment } from "../src/engine/physics.js";
+import { CANDIDATE_SITES } from "../src/engine/sites.js";
 
 test("Stefan-Boltzmann multi-temperature radiator obeys Second Law (285 K habitat << 385 K FSP)", () => {
   const habMoon = radiatorKwPerM2(215, 285);
@@ -133,4 +134,85 @@ test("Trade comparison derives directly from PRESETS with zero drift", () => {
     assert.equal(solarRow.storedPropT, directSolar.metrics.storedPropT);
     assert.equal(solarRow.blackoutHours, directSolar.metrics.blackoutHours);
   }
+});
+
+test("Site Feasibility (Moon): 2x FSP survives 5 cold-trap sites while Malapert Summit fails Diviner >2.5m depth", () => {
+  const evals = evaluateAllSites("moon", PRESETS.moon.fsp_sustainable);
+  assert.equal(evals.length, 6);
+  const byId = Object.fromEntries(evals.map((e) => [e.site.id, e.result]));
+  assert.equal(byId.shackleton_ridge.survived, true);
+  assert.equal(byId.peak_near_shackleton.survived, true);
+  assert.equal(byId.haworth_rim.survived, true);
+  assert.equal(byId.nobile_rim_1.survived, true);
+  assert.equal(byId.cabeus_lcross.survived, true);
+  assert.equal(byId.malapert_massif.survived, false);
+  assert.equal(byId.malapert_massif.firstFailure?.code, "ICE_TABLE_TOO_DEEP");
+});
+
+test("Site Feasibility (Moon): LCROSS 25 kW Trap survives ONLY Cabeus (5.6 wt%) and fails all 1.0 wt% sites", () => {
+  const evals = evaluateAllSites("moon", PRESETS.moon.lcross_trap);
+  const survivors = evals.filter((e) => e.result.survived).map((e) => e.site.id);
+  assert.deepEqual(survivors, ["cabeus_lcross"]);
+});
+
+test("Site Feasibility (Moon): Cabeus 0% sunlight fails Solar immediately & fails without Lunarlink orbital relay", () => {
+  const solarCabeus = simulateSite("cabeus_lcross", { world: "moon", ...PRESETS.moon.solar_only }).result;
+  assert.equal(solarCabeus.survived, false);
+  assert.ok(solarCabeus.metrics.blackoutHours > 8000, `expected permanent shadow blackout, got ${solarCabeus.metrics.blackoutHours}h`);
+
+  const noRelayCabeus = simulateSite("cabeus_lcross", { world: "moon", ...PRESETS.moon.fsp_sustainable, lunarlinkRelay: false }).result;
+  assert.equal(noRelayCabeus.survived, false);
+  assert.equal(noRelayCabeus.metrics.psrCommsUptimePct, 15);
+  assert.equal(noRelayCabeus.firstFailure?.code, "PROP_SHORTFALL");
+});
+
+test("Site Feasibility (Mars): Latitude Dilemma — Mid-latitude ice sites survive while Jezero & Elysium fail NO_LOCAL_WATER_ICE", () => {
+  const evals = evaluateAllSites("mars", PRESETS.mars.fsp_sustainable);
+  assert.equal(evals.length, 5);
+  const byId = Object.fromEntries(evals.map((e) => [e.site.id, e.result]));
+  assert.equal(byId.arcadia_planitia.survived, true);
+  assert.equal(byId.phlegra_montes.survived, true);
+  assert.equal(byId.deuteronilus_mensae.survived, true);
+  assert.equal(byId.jezero_crater.survived, false);
+  assert.equal(byId.jezero_crater.firstFailure?.code, "NO_LOCAL_WATER_ICE");
+  assert.equal(byId.elysium_planitia.survived, false);
+  assert.equal(byId.elysium_planitia.firstFailure?.code, "NO_LOCAL_WATER_ICE");
+
+  // Turning ISRU OFF lets equatorial Jezero survive crew life support (NO ISRU)
+  const jezeroNoIsru = simulateSite("jezero_crater", { world: "mars", ...PRESETS.mars.fsp_sustainable, isruOn: false, isruPowerKw: 0 }).result;
+  assert.equal(jezeroNoIsru.survived, true);
+});
+
+test("Site Catalog integrity: 11 real sites have valid lat/lon bounds and primary NASA citations", () => {
+  const all = [...CANDIDATE_SITES.moon, ...CANDIDATE_SITES.mars];
+  assert.equal(all.length, 11);
+  for (const s of all) {
+    assert.ok(s.lat >= -90 && s.lat <= 90, `bad lat on ${s.id}`);
+    assert.ok(s.lon >= -180 && s.lon <= 180, `bad lon on ${s.id}`);
+    assert.ok(s.observedSource && s.observedSource.length > 10, `missing citation on ${s.id}`);
+  }
+});
+
+test("Resilience & Site Environment parity: NaN inputs clamp safely and buildSiteWorld matches Cabeus permanent shadow", () => {
+  const res = simulateBase({
+    world: "moon",
+    crew: Number.NaN,
+    fspCount: "invalid",
+    solarM2: Number.NaN,
+    batteryMwh: Number.NaN,
+    isruPowerKw: Number.NaN,
+    targetPropT: Number.NaN,
+  });
+  assert.ok(Number.isFinite(res.metrics.totalLandedMassT), "totalLandedMassT must remain finite under NaN inputs");
+  assert.ok(Number.isFinite(res.metrics.storedPropT), "storedPropT must remain finite under NaN inputs");
+
+  const cabeus = CANDIDATE_SITES.moon.find((s) => s.id === "cabeus_lcross");
+  const cabeusWorld = buildSiteWorld(cabeus);
+  const envDay13 = solarEnvironment(cabeusWorld, 12.0);
+  assert.equal(cabeusWorld.eventShort, "Perm. Shadow");
+  assert.equal(envDay13.sunlit, false);
+  assert.equal(envDay13.inEvent, true);
+
+  const jezero = simulateSite("jezero_crater", { world: "mars", ...PRESETS.mars.fsp_sustainable });
+  assert.equal(jezero.result.config.siteHasLocalIce, false);
 });

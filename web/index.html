@@ -3,210 +3,202 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SELENIA — Moon &amp; Mars Sustainable Base Architecture Simulator</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2307111d' stroke='%232dccff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ff9e64'/%3E%3C/svg%3E" />
+  <title>SELENIA — Moon &amp; Mars Base Feasibility Instrument</title>
+  <meta name="description" content="Physics-grounded 3D NASA Moon & Mars globe and surface base simulator. Test where a human base can survive and produce rocket propellant." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='4' fill='%2309090b'/%3E%3Ccircle cx='18' cy='18' r='12' fill='none' stroke='%2352525b' stroke-width='1.2' stroke-dasharray='2.5 2.5'/%3E%3Cpath d='M21.4 8.4A9.8 9.8 0 1 0 26.6 23.0A7.8 7.8 0 1 1 21.4 8.4Z' fill='%23f4f4f5'/%3E%3Ccircle cx='22.5' cy='22.5' r='2.6' fill='%23f4f4f5'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <div id="app">
-    <div id="viewport" aria-label="Interactive 3D Moon and Mars surface base"></div>
-    <div id="calloutLayer" class="callout-layer" aria-label="3D subsystem callouts"></div>
+  <div id="app" class="space-shell">
+    <!-- Full-Bleed 3D Orbital Planet Stage -->
+    <div id="orbitViewport" class="stage-viewport active" aria-label="Interactive 3D NASA Moon and Mars globe"></div>
 
-    <!-- Top Global Status Bar (Astro UXDS status hierarchy) -->
+    <!-- Full-Bleed 3D Surface Base Stage -->
+    <div id="surfaceViewport" class="stage-viewport" aria-label="Interactive 3D planetary surface base"></div>
+
+    <!-- SVG Leader Lines + 3D Telemetry Callout Layers -->
+    <svg id="leaderSvg" class="leader-svg" aria-hidden="true"></svg>
+    <div id="calloutLayer" class="callout-layer" aria-label="3D landing site markers"></div>
+    <div id="surfaceLabelsLayer" class="surface-labels-layer" hidden aria-label="3D surface hardware labels"></div>
+
+    <!-- Flush Top Flight-Instrument Bar -->
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-dot" id="brandDot"></div>
-        <div>
-          <div class="brand-title">SELENIA <span class="ver">v0.4</span></div>
-          <div class="brand-sub" id="worldSubtitle">Moon · Shackleton Rim · 89.5°S</div>
+      <div class="top-left">
+        <div class="brand">
+          <svg class="brand-logo" viewBox="0 0 36 36" width="24" height="24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="0.75" y="0.75" width="34.5" height="34.5" rx="3" fill="#0c0d10" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+            <circle cx="18" cy="18" r="11.5" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="2.2 2.2"/>
+            <path d="M21.2 8.6A9.4 9.4 0 1 0 26.2 22.8A7.5 7.5 0 1 1 21.2 8.6Z" fill="#f4f4f5"/>
+            <circle cx="22.4" cy="22.4" r="2.4" fill="#f4f4f5"/>
+          </svg>
+          <span class="brand-title">SELENIA</span>
+          <span class="ver-badge">0.7</span>
+        </div>
+
+        <div class="seg-group" role="tablist" aria-label="Planet selector">
+          <button class="seg-btn active" id="btnMoon" data-world="moon" role="tab" aria-selected="true">MOON</button>
+          <button class="seg-btn" id="btnMars" data-world="mars" role="tab" aria-selected="false">MARS</button>
+        </div>
+
+        <div class="seg-group" role="tablist" aria-label="View mode">
+          <button class="seg-btn active" id="btnOrbitMode" data-mode="orbit" role="tab" aria-selected="true">ORBIT 3D</button>
+          <button class="seg-btn" id="btnSurfaceMode" data-mode="surface" role="tab" aria-selected="false">SURFACE 3D</button>
         </div>
       </div>
 
-      <div class="world-switch" role="tablist" aria-label="Planet selector">
-        <button class="world-btn active" id="btnMoon" data-world="moon"><span class="lbl-full">Moon · Shackleton</span><span class="lbl-short">Moon</span></button>
-        <button class="world-btn" id="btnMars" data-world="mars"><span class="lbl-full">Mars · Arcadia</span><span class="lbl-short">Mars</span></button>
-      </div>
-
-      <div class="kpi-strip" id="kpiStrip"></div>
-
-      <div class="top-actions">
-        <button class="chip-btn active" id="btnLabels" title="Toggle 3D callout labels">Labels</button>
-        <button class="chip-btn" id="btnTelemetry" title="Open telemetry chart &amp; trade matrix">Telemetry</button>
-        <button class="chip-btn" id="btnSources">Assumptions</button>
-        <button class="chip-btn" id="btnExport">Export</button>
+      <div class="top-right">
+        <div class="layer-bar" id="layerBar" role="group" aria-label="3D planetary data layers"></div>
+        <div class="cam-bar" id="camBar" role="group" aria-label="3D surface cameras" hidden>
+          <button class="layer-pill active" data-cam="hero">Overview</button>
+          <button class="layer-pill" data-cam="starship">Starship</button>
+          <button class="layer-pill" data-cam="drill">Ice Cracker</button>
+          <button class="layer-pill" data-cam="fsp">Power</button>
+          <button class="layer-pill" data-cam="top">Top</button>
+          <button class="layer-pill active" id="btnSurfaceLabels" title="Toggle 3D hardware labels">Labels</button>
+        </div>
+        <button class="icon-pill" id="btnSources" title="NASA data sources &amp; physics assumptions">Sources</button>
       </div>
     </header>
 
-    <!-- Streamlined Left Control Rail (2-Tier Progressive Disclosure) -->
-    <aside class="panel left-panel" id="leftPanel">
-      <div class="panel-head">
-        <span class="mono-kicker" id="panelKicker">MISSION CONTROLS</span>
-        <button class="mini-toggle" id="btnCollapseLeft" title="Toggle controls">−</button>
+    <!-- Precision Left Site Telemetry Panel -->
+    <aside class="site-card" id="siteCard" aria-label="Candidate landing sites and physics readout">
+      <div class="card-head">
+        <div class="fleet-pill" id="fleetPill"></div>
+        <button class="collapse-btn" id="btnCollapseCard" title="Collapse panel" aria-label="Collapse panel">−</button>
       </div>
 
-      <div class="panel-body" id="leftBody">
-        <div class="section-lbl first-lbl">Scenarios</div>
-        <div class="preset-list" id="presetList"></div>
+      <div class="card-body" id="cardBody">
+        <div class="site-list" id="siteList" role="list"></div>
+        <div class="site-inspector" id="siteInspector" aria-live="polite"></div>
+      </div>
 
-        <div class="section-lbl">Core Architecture</div>
-        <div class="control-row">
-          <label>Nuclear Reactors (40 kWe) <strong id="valFsp">2</strong></label>
-          <input type="range" id="inFsp" min="0" max="35" step="1" value="2" />
-        </div>
-        <div class="control-row">
-          <label>Solar Array Area <strong id="valSolar">0 m²</strong></label>
-          <input type="range" id="inSolar" min="0" max="4000" step="20" value="0" />
-        </div>
-        <div class="control-row">
-          <label>ISRU Fuel Plant <strong id="valIsru">45 kW</strong></label>
-          <input type="range" id="inIsru" min="0" max="1200" step="5" value="45" />
-        </div>
-
-        <div id="moonPrimaryIce">
-          <div class="control-row">
-            <label>Lunar PSR Ice Grade <strong id="valIceWt">1.0 wt%</strong></label>
-            <select id="inIceWt">
-              <option value="0.5">0.5 wt% — Very Dry PSR (200 kg/kg)</option>
-              <option value="1" selected>1.0 wt% — Conservative PSR Baseline (100 kg/kg)</option>
-              <option value="2">2.0 wt% — Moderate Pocket (50 kg/kg)</option>
-              <option value="5.6">5.6 wt% — LCROSS Cabeus Outlier (18 kg/kg)</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="marsPrimaryGoal" style="display:none">
-          <div class="control-row">
-            <label>Propellant Goal <strong id="valTargetPropMars">30 t</strong></label>
-            <select id="inTargetPropMars">
-              <option value="15">15 t — Small Hopper / Depot</option>
-              <option value="30" selected>30 t — Mars Ascent Vehicle (MAV)</option>
-              <option value="100">100 t — Regional Cargo Hopper</option>
-              <option value="1200">1,200 t — Full Starship Refuel</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Tier 2: Collapsible Engineering & Long-Pole Controls -->
-        <details class="adv-drawer" id="advDrawer">
-          <summary>Advanced Engineering &amp; Long-Poles</summary>
-          <div class="adv-body">
-            <div class="control-row">
-              <label>Li-Ion Battery <strong id="valBatt">0.2 MWh</strong></label>
-              <input type="range" id="inBatt" min="0" max="12" step="0.2" value="0.2" />
-            </div>
-            <div class="control-row">
-              <label>Crew Size <strong id="valCrew">4</strong></label>
-              <input type="range" id="inCrew" min="2" max="12" step="1" value="4" />
-            </div>
-            <div class="control-row">
-              <label>Life Support (ECLSS)</label>
-              <select id="inEclss">
-                <option value="open">Open-Loop (75% H₂O / 42% O₂)</option>
-                <option value="closed" selected>Closed-Loop (95% H₂O / 85% O₂)</option>
-                <option value="hydroponics">Closed + Hydroponics (+4 kWe/crew)</option>
-              </select>
-            </div>
-            <div class="control-row" id="moonGoalRow">
-              <label>Propellant Goal &amp; Tank <strong id="valTargetProp">15 t</strong></label>
-              <select id="inTargetProp">
-                <option value="15" selected>15 t — Lunar Lander / Depot</option>
-                <option value="30">30 t — Mars Ascent Vehicle (MAV)</option>
-                <option value="100">100 t — Regional Cargo Hopper</option>
-                <option value="1200">1,200 t — Full Starship Refuel</option>
-              </select>
-            </div>
-
-            <div id="moonAdvControls">
-              <div class="control-row">
-                <label>Diviner Ice Depth <strong id="valIceDepth">0.5 m</strong></label>
-                <input type="range" id="inIceDepth" min="-0.2" max="3.0" step="0.1" value="0.5" />
-                <div class="ice-hint">Permitted ≠ guaranteed · verify on <a href="https://quickmap.lroc.asu.edu" target="_blank" rel="noopener noreferrer">Lunar QuickMap</a></div>
-              </div>
-              <label class="toggle-row">
-                <input type="checkbox" id="inLunarlink" checked />
-                <span><strong>Lunarlink PSR Relay (288 sats)</strong> <small>98% vs 65% crater mining uptime</small></span>
-              </label>
-            </div>
-
-            <label class="toggle-row">
-              <input type="checkbox" id="inZbo" checked />
-              <span><strong>Active ZBO Cryocooler</strong> <small>Stops LH₂/CH₄/LOX boil-off (TG-1106)</small></span>
-            </label>
-            <label class="toggle-row">
-              <input type="checkbox" id="inDust" checked />
-              <span><strong>Sintered Pad + Dust Shield</strong> <small>−85% solar &amp; −80% radiator fouling</small></span>
-            </label>
-          </div>
-        </details>
-
-        <div class="disclosure">
-          Click any 3D module to inspect it. Grounded in NASA Architecture, BVAD, FSP, DRA 5.0 Sabatier, LRO/Diviner (1 wt% PSR baseline), and Lunarlink FCC filing. Conceptual trade-study, not flight software.
-        </div>
+      <div class="card-actions" id="cardActions">
+        <button class="land-cta" id="btnLandToggle">Land at Shackleton Ridge</button>
       </div>
     </aside>
 
-    <!-- Contextual 3D Module Inspector Popover (Just-in-Time Disclosure) -->
-    <section class="inspector-card" id="inspectorCard" hidden aria-live="polite"></section>
+    <!-- Scientific Layer Legend -->
+    <div class="globe-legend" id="globeLegend" hidden></div>
 
-    <!-- On-Demand Right Telemetry & Mass Trade Slide-Over Drawer (collapsed by default!) -->
-    <aside class="panel right-panel drawer-hidden" id="rightPanel" aria-label="Telemetry and trade matrix">
-      <div class="panel-head">
-        <span class="mono-kicker">TELEMETRY &amp; MASS TRADES</span>
-        <button class="mini-toggle" id="btnCloseRight" title="Close telemetry">×</button>
-      </div>
-      <div class="panel-body" id="rightBody">
-        <div class="verdict-card" id="verdictCard"></div>
-
-        <div class="chart-wrap">
-          <div class="chart-head">
-            <span>Avg Power (kW) &amp; Usable Fuel (t)</span>
-            <span class="chart-legend"><i class="leg-gen"></i>Gen <i class="leg-prop"></i>Fuel <i class="leg-ev"></i>Event</span>
-          </div>
-          <canvas id="telemetryChart" width="330" height="142"></canvas>
-        </div>
-
-        <div class="section-lbl">Mass, Thermal &amp; Excavation</div>
-        <div class="metric-grid" id="detailMetrics"></div>
-
-        <div class="section-lbl">Architecture Comparison (Total Landed Mass)</div>
-        <div class="trade-list" id="tradeList"></div>
-      </div>
-    </aside>
-
-    <!-- Actionable Floating Failure Banner (Bret Victor Explorable Fix) -->
-    <div class="failure-banner" id="failureBanner" hidden aria-live="polite"></div>
-
-    <!-- Smooth Camera Preset Rail (bottom-right above timeline) -->
-    <div class="cam-strip" id="camStrip" role="group" aria-label="Camera views">
-      <button class="cam-btn active" data-cam="hero">Hero</button>
-      <button class="cam-btn" data-cam="top">Top</button>
-      <button class="cam-btn" data-cam="starship">Pad</button>
-      <button class="cam-btn" data-cam="isru">ISRU</button>
-      <button class="cam-btn" data-cam="fsp">Power</button>
+    <!-- Bottom-Right Compact 3D Camera Controls -->
+    <div class="orbit-controls" id="orbitControls" role="group" aria-label="3D navigation controls">
+      <button class="ctrl-btn" id="btnResetView" title="Reset 3D view" aria-label="Reset 3D view">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M3 7V3h4M17 7V3h-4M3 13v4h4M17 13v4h-4"/><circle cx="10" cy="10" r="1.8"/></svg>
+      </button>
+      <button class="ctrl-btn" id="btnSpin" title="Toggle slow planet rotation" aria-label="Toggle slow planet rotation">⟳</button>
+      <button class="ctrl-btn" id="btnZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+      <button class="ctrl-btn" id="btnZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
     </div>
 
-    <!-- Bottom Interactive Timeline Scrubber -->
-    <footer class="timeline-bar">
-      <button class="play-btn" id="btnPlay">▶ Play</button>
-      <div class="time-readout">
-        <strong id="timeDay">Day 013 / 365</strong>
-        <span id="timeState" class="time-state">Sunlit</span>
-      </div>
-      <div class="scrubber-wrap">
-        <div class="event-marker" id="eventMarker"></div>
-        <input type="range" id="inTime" min="0" max="364" step="1" value="12" />
-      </div>
-      <button class="chip-btn event-jump" id="btnJumpEvent">Jump to 120h Shadow</button>
-    </footer>
+    <!-- Surface Mission Clock Strip -->
+    <div class="surface-time-bar" id="surfaceTimeBar" hidden>
+      <button class="time-play" id="btnTimePlay" aria-label="Play mission timeline">▶</button>
+      <span class="time-readout" id="surfaceDayText">DAY 013 / 365</span>
+      <input type="range" id="inSurfaceDay" aria-label="Mission day scrubber" min="0" max="364" step="1" value="12" />
+      <button class="time-jump" id="btnJumpEvent">120h Shadow</button>
+    </div>
 
-    <!-- Plain-English Assumptions & NASA Sources Modal -->
+    <!-- Right-Side Interactive 3D Hardware Inspector -->
+    <aside class="hw-inspector" id="hwInspector" hidden aria-live="polite"></aside>
+
+    <!-- Bottom Floating Architecture Selector Bar -->
+    <section class="arch-dock-wrap" aria-label="Base architecture selector">
+      <div class="customizer-drawer" id="customizerDrawer" hidden>
+        <div class="cust-head">
+          <div>
+            <span class="cust-kicker">BASE CONFIGURATION</span>
+            <span class="cust-sub">Re-evaluates every landing site live</span>
+          </div>
+          <div class="cust-head-btns">
+            <button class="mini-btn" id="btnExport">Export JSON</button>
+            <button class="mini-btn" id="btnCloseCustom">×</button>
+          </div>
+        </div>
+        <div class="cust-grid">
+          <div class="cust-field">
+            <label for="inFsp">FSP Nuclear <strong id="valFsp">2 (80 kWe)</strong></label>
+            <input type="range" id="inFsp" min="0" max="35" step="1" value="2" />
+          </div>
+          <div class="cust-field">
+            <label for="inSolar">Solar Array <strong id="valSolar">0 m²</strong></label>
+            <input type="range" id="inSolar" min="0" max="4000" step="20" value="0" />
+          </div>
+          <div class="cust-field">
+            <label for="inBatt">Li-Ion Battery <strong id="valBatt">0.2 MWh</strong></label>
+            <input type="range" id="inBatt" min="0" max="12" step="0.2" value="0.2" />
+          </div>
+          <div class="cust-field">
+            <label for="inIsru">ISRU Plant <strong id="valIsru">45 kW</strong></label>
+            <input type="range" id="inIsru" min="0" max="1200" step="5" value="45" />
+          </div>
+          <div class="cust-field">
+            <label for="inCrew">Crew Size <strong id="valCrew">4</strong></label>
+            <input type="range" id="inCrew" min="2" max="12" step="1" value="4" />
+          </div>
+          <div class="cust-field">
+            <label for="inEclss">ECLSS Mode</label>
+            <select id="inEclss">
+              <option value="open">Open-Loop (75% H₂O)</option>
+              <option value="closed" selected>Closed-Loop (95% H₂O)</option>
+              <option value="hydroponics">Closed + Hydroponics</option>
+            </select>
+          </div>
+          <div class="cust-field">
+            <label for="inTargetProp">Fuel Goal <strong id="valTargetProp">15 t</strong></label>
+            <select id="inTargetProp">
+              <option value="15" selected>15 t — Lunar Lander</option>
+              <option value="30">30 t — Mars Ascent (MAV)</option>
+              <option value="100">100 t — Cargo Hopper</option>
+              <option value="1200">1,200 t — Full Starship</option>
+            </select>
+          </div>
+          <div class="cust-field" id="moonGeoField">
+            <label for="inGeoMode">Site Geology <strong id="valGeoMode">NASA Site</strong></label>
+            <select id="inGeoMode">
+              <option value="site" selected>Real NASA site data</option>
+              <option value="override_05">All sites → 0.5 wt% Dry</option>
+              <option value="override_10">All sites → 1.0 wt% Avg</option>
+              <option value="override_56">All sites → 5.6 wt% LCROSS</option>
+            </select>
+          </div>
+        </div>
+        <div class="cust-toggles">
+          <label class="cust-toggle">
+            <input type="checkbox" id="inZbo" checked />
+            <span>Active ZBO Cryocooler <small>(TG-1106)</small></span>
+          </label>
+          <label class="cust-toggle">
+            <input type="checkbox" id="inDust" checked />
+            <span>Sintered Pad + Dust Shield</span>
+          </label>
+          <label class="cust-toggle" id="moonRelayToggle">
+            <input type="checkbox" id="inLunarlink" checked />
+            <span>Lunarlink 3D Orbital Relay</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="arch-dock">
+        <span class="dock-kicker">BASE</span>
+        <div class="preset-pills" id="presetPills" role="group" aria-label="Base architecture presets"></div>
+        <button class="cust-btn" id="btnCustomize" aria-expanded="false">Configure</button>
+      </div>
+    </section>
+
+    <!-- Quiet NASA Source Credit -->
+    <div class="nasa-credit" id="nasaCredit">NASA SVS LRO CGI Moon Kit · LOLA DEM · Diviner</div>
+
+    <!-- Assumptions & NASA Sources Modal -->
     <dialog id="sourcesDialog" class="modal">
       <div class="modal-head">
         <div>
-          <div class="mono-kicker">PLAIN-ENGLISH MODEL ASSUMPTIONS &amp; PRIMARY CITATIONS</div>
-          <h2>Active Assumptions &amp; Scientific Sources</h2>
+          <div class="modal-kicker">NASA ORBITAL DATASETS &amp; PHYSICS MODEL</div>
+          <h2>Observed Planetary Data vs. Engineering Model</h2>
         </div>
-        <button class="chip-btn" id="btnCloseSources">Close</button>
+        <button class="mini-btn" id="btnCloseSources">Close</button>
       </div>
       <div class="modal-content" id="sourcesContent"></div>
     </dialog>

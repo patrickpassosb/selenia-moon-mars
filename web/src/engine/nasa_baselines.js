@@ -60,6 +60,21 @@ export const SOURCES = [
     title: "Bramson et al. (GRL 2015) — MRO/SHARAD Radar Detection of Widespread Excess Ice in Arcadia Planitia",
     url: "https://doi.org/10.1002/2015GL064844",
   },
+  {
+    id: "NASA-TREK-WMTS",
+    title: "NASA Solar System Treks (Moon Trek & Mars Trek) — Official LRO WAC/LOLA/Diviner & Viking/MOLA/THEMIS Orbital Tile Services",
+    url: "https://trek.nasa.gov/",
+  },
+  {
+    id: "NASA-ARTEMIS-III",
+    title: "NASA Artemis III Candidate Lunar South Pole Landing Regions (Connecting Ridge, Peak Near Shackleton, Haworth, Nobile, Malapert)",
+    url: "https://www.nasa.gov/missions/artemis/nasa-identifies-candidate-regions-for-landing-next-americans-on-moon/",
+  },
+  {
+    id: "NASA-MOXIE-2023",
+    title: "NASA Mars 2020 Perseverance / MOXIE — Demonstrated CO₂-to-O₂ ISRU at Jezero Crater (equatorial site lacking shallow water ice for CH₄)",
+    url: "https://mars.nasa.gov/mars2020/spacecraft/instruments/moxie/",
+  },
 ];
 
 // NASA BVAD Table 4-4 planetary surface metabolic & potable baselines

@@ -2,6 +2,7 @@
 // Zero DOM/UI dependencies — runs identically in browser, CLI, and node:test.
 
 import { CREW_BVAD, HARDWARE, PRESETS, STEFAN_BOLTZMANN, WORLDS } from "./nasa_baselines.js";
+import { CANDIDATE_SITES, getSiteById } from "./sites.js";
 
 const DEG2RAD = Math.PI / 180;
 
@@ -27,6 +28,10 @@ export function radiatorKwPerM2(
 export function solarEnvironment(world, day) {
   const inEvent = day >= world.eventStartDay && day < world.eventEndDay;
   if (world.id === "moon") {
+    if (world.sunlitFraction <= 0.0001) {
+      // Permanent Shadowed Region floor (e.g., Cabeus Crater): 0% sunlight year-round
+      return { sunlit: false, inEvent: true, irradianceWm2: 0.0 };
+    }
     if (inEvent) {
       return { sunlit: false, inEvent: true, irradianceWm2: 0.0 };
     }
@@ -116,28 +121,89 @@ export function lunarIsruEnergy(wtPct = 1.0, digDepthM = 0.5) {
 }
 
 /**
+ * Build a site-specific planetary environment descriptor matching `simulateBase`.
+ * Used by both the headless physics engine and the Surface 3D mission clock so
+ * lighting, shadows, and event labels never drift from the selected landing site.
+ */
+export function buildSiteWorld(site) {
+  const baseWorld = WORLDS[site?.world === "mars" ? "mars" : "moon"];
+  const world = { ...baseWorld };
+  if (!site) return world;
+  if (site.shortName) {
+    world.name = `${site.world === "mars" ? "Mars" : "Moon"} · ${site.shortName}`;
+  }
+  if (site.world === "moon") {
+    if (site.sunlitFrac !== undefined) {
+      world.sunlitFraction = Math.max(0, Math.min(1, Number(site.sunlitFrac)));
+    }
+    if (site.maxShadowHours !== undefined) {
+      const shHours = Math.max(0, Number(site.maxShadowHours));
+      world.eventEndDay = world.eventStartDay + shHours / 24.0;
+      world.eventName = shHours >= 8000
+        ? "Permanent Crater Shadow (0% Sunlight)"
+        : `${Math.round(shHours)}-hour Winter Topographic Shadow`;
+      world.eventShort = shHours >= 8000 ? "Perm. Shadow" : `${Math.round(shHours)}h Shadow`;
+    }
+  } else {
+    if (site.lat !== undefined) world.latitudeDeg = Number(site.lat);
+    if (site.iceWtPct !== undefined) world.iceWtPct = Math.max(0, Number(site.iceWtPct));
+  }
+  return world;
+}
+
+/**
  * Run a deterministic mission simulation for Moon (365 Earth days) or Mars (780 sols).
  */
 export function simulateBase(rawConfig) {
-  const world = WORLDS[rawConfig.world === "mars" ? "mars" : "moon"];
+  const baseWorld = WORLDS[rawConfig.world === "mars" ? "mars" : "moon"];
+  // Optional real landing-site physical environment overrides (100% backwards-compatible when omitted!)
+  const world = { ...baseWorld };
+  if (rawConfig.siteName) world.name = rawConfig.siteName;
+  if (rawConfig.siteSunlitFrac !== undefined && world.id === "moon") {
+    world.sunlitFraction = Math.max(0, Math.min(1, Number(rawConfig.siteSunlitFrac)));
+  }
+  if (rawConfig.siteMaxShadowHours !== undefined && world.id === "moon") {
+    const shHours = Math.max(0, Number(rawConfig.siteMaxShadowHours));
+    world.eventEndDay = world.eventStartDay + shHours / 24.0;
+    world.eventName = shHours >= 8000
+      ? "Permanent Crater Shadow (0% Sunlight)"
+      : `${Math.round(shHours)}-hour Winter Topographic Shadow`;
+    world.eventShort = shHours >= 8000 ? "Perm. Shadow" : `${Math.round(shHours)}h Shadow`;
+  }
+  if (rawConfig.siteLatitudeDeg !== undefined && world.id === "mars") {
+    world.latitudeDeg = Number(rawConfig.siteLatitudeDeg);
+  }
+  if (rawConfig.siteIceWtPct !== undefined && world.id === "mars") {
+    world.iceWtPct = Math.max(0, Number(rawConfig.siteIceWtPct));
+  }
+  const siteHasLocalIce = rawConfig.siteHasLocalIce !== undefined ? Boolean(rawConfig.siteHasLocalIce) : true;
+  const siteDirectEarthPct = rawConfig.siteDirectEarthPct !== undefined ? Number(rawConfig.siteDirectEarthPct) : null;
+
   const eclssKey = CREW_BVAD.eclssModes[rawConfig.eclss] ? rawConfig.eclss : "closed";
   const eclss = CREW_BVAD.eclssModes[eclssKey];
 
+  const finiteNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
   const cfg = {
     world: world.id,
-    crew: Math.max(1, Math.min(20, Number(rawConfig.crew ?? 4))),
-    fspCount: Math.max(0, Math.min(120, Number(rawConfig.fspCount ?? 2))),
-    solarM2: Math.max(0, Math.min(20000, Number(rawConfig.solarM2 ?? 0))),
-    batteryMwh: Math.max(0, Math.min(50, Number(rawConfig.batteryMwh ?? 0.2))),
+    siteId: rawConfig.siteId || null,
+    crew: Math.max(1, Math.min(20, finiteNum(rawConfig.crew, 4))),
+    fspCount: Math.max(0, Math.min(120, finiteNum(rawConfig.fspCount, 2))),
+    solarM2: Math.max(0, Math.min(20000, finiteNum(rawConfig.solarM2, 0))),
+    batteryMwh: Math.max(0, Math.min(50, finiteNum(rawConfig.batteryMwh, 0.2))),
     eclss: eclssKey,
     isruOn: Boolean(rawConfig.isruOn ?? true),
-    isruPowerKw: Math.max(0, Math.min(4000, Number(rawConfig.isruPowerKw ?? (world.id === "moon" ? 45 : 25)))),
+    isruPowerKw: Math.max(0, Math.min(4000, finiteNum(rawConfig.isruPowerKw, world.id === "moon" ? 45 : 25))),
     zboCryo: Boolean(rawConfig.zboCryo ?? true),
     dustShield: Boolean(rawConfig.dustShield ?? true),
     lunarlinkRelay: Boolean(rawConfig.lunarlinkRelay ?? true),
-    moonIceWtPct: Math.max(0.2, Math.min(10.0, Number(rawConfig.moonIceWtPct ?? WORLDS.moon.iceWtPct))),
-    moonIceDepthM: Math.max(-0.5, Math.min(3.0, Number(rawConfig.moonIceDepthM ?? WORLDS.moon.iceDepthM))),
-    targetPropT: Math.max(5, Math.min(1500, Number(rawConfig.targetPropT ?? world.targetPropellantT))),
+    moonIceWtPct: Math.max(0.2, Math.min(10.0, finiteNum(rawConfig.moonIceWtPct, WORLDS.moon.iceWtPct))),
+    moonIceDepthM: Math.max(-0.5, Math.min(3.0, finiteNum(rawConfig.moonIceDepthM, WORLDS.moon.iceDepthM))),
+    targetPropT: Math.max(5, Math.min(1500, finiteNum(rawConfig.targetPropT, world.targetPropellantT))),
+    siteHasLocalIce,
   };
 
   // Core life-support & habitat continuous electrical load (kWe) — Priority 1
@@ -190,11 +256,18 @@ export function simulateBase(rawConfig) {
 
   const isru = HARDWARE.isruPlant;
   const lunarEnergy = world.id === "moon" ? lunarIsruEnergy(cfg.moonIceWtPct, cfg.moonIceDepthM) : null;
-  const iceTableViable = world.id === "moon" ? lunarEnergy.viable : true;
+  const iceTableViable = world.id === "moon" ? (siteHasLocalIce && lunarEnergy.viable) : siteHasLocalIce;
+  // Without orbital relay (Lunarlink), occluded crater floors (0% direct Earth view like Cabeus) drop to 15% autonomy uptime;
+  // sunlit ridges use NASA baseline 65% (or high-elevation Malapert peak 88% direct link).
+  const noRelayUptime = siteDirectEarthPct === null
+    ? HARDWARE.lunarlinkRelay.noRelayUptimeFactor
+    : siteDirectEarthPct <= 5
+      ? 0.15
+      : Math.min(0.92, Math.max(0.55, siteDirectEarthPct / 100.0 + 0.16));
   const psrCommsUptime = world.id === "moon"
-    ? (cfg.lunarlinkRelay ? HARDWARE.lunarlinkRelay.relayUptimeFactor : HARDWARE.lunarlinkRelay.noRelayUptimeFactor)
+    ? (cfg.lunarlinkRelay ? HARDWARE.lunarlinkRelay.relayUptimeFactor : noRelayUptime)
     : 1.0;
-  const activeIceWtPct = world.id === "moon" ? lunarEnergy.wtPct : world.iceWtPct;
+  const activeIceWtPct = world.id === "moon" ? lunarEnergy.wtPct : Math.max(0, world.iceWtPct);
 
   const kwhPerKgProp = world.id === "moon" ? lunarEnergy.kwhPerKgProp : isru.marsKwhPerKgProp;
   const usablePropPerKgWater = world.id === "moon" ? isru.moonUsablePropPerKgWater : isru.marsUsablePropPerKgWater;
@@ -346,10 +419,12 @@ export function simulateBase(rawConfig) {
         o2Needed -= usedFromExcess;
       }
       if (o2Needed > 0 && remIsruKwh > 0.05) {
-        const o2MadeKg = Math.min(o2Needed, remIsruKwh / o2ElecKwhPerKg);
+        // Charge both electrolysis AND water-mining energy for direct O2 make-up
+        const o2TotalKwhPerKg = o2ElecKwhPerKg + waterMineKwhPerKg / 0.8881;
+        const o2MadeKg = Math.min(o2Needed, remIsruKwh / o2TotalKwhPerKg);
         totalWaterMinedKg += o2MadeKg / 0.8881;
         totalCrewO2FromIsruKg += o2MadeKg;
-        remIsruKwh -= o2MadeKg * o2ElecKwhPerKg;
+        remIsruKwh -= o2MadeKg * o2TotalKwhPerKg;
       }
 
       isruUsedKw = effectiveIsruKw - remIsruKwh / dtHours;
@@ -476,7 +551,7 @@ export function simulateBase(rawConfig) {
   const strandedSpecies = world.id === "moon" ? "LOX" : "CH₄";
   const boiloffT = totalBoiloffKg / 1000.0;
   const waterMinedT = totalWaterMinedKg / 1000.0;
-  const regolithExcavatedT = waterMinedT / (activeIceWtPct / 100.0);
+  const regolithExcavatedT = activeIceWtPct > 0 ? waterMinedT / (activeIceWtPct / 100.0) : 0;
   const overburdenStrippedT = world.id === "moon" && cfg.moonIceDepthM > 0
     ? regolithExcavatedT * (0.6 * cfg.moonIceDepthM)
     : 0.0;
@@ -486,7 +561,15 @@ export function simulateBase(rawConfig) {
   const propGoalMet = !isruActiveCfg || (iceTableViable && storedUsablePropT >= cfg.targetPropT - 0.05);
   const survived = blackoutHours === 0 && propGoalMet;
 
-  if (!firstFailure && isruActiveCfg && !iceTableViable) {
+  if (!firstFailure && isruActiveCfg && !siteHasLocalIce) {
+    const latDeg = world.latitudeDeg ?? 0;
+    const latTxt = `${Math.abs(latDeg).toFixed(1)}°${latDeg >= 0 ? "N" : "S"}`;
+    firstFailure = {
+      day: 1,
+      code: "NO_LOCAL_WATER_ICE",
+      reason: `No shallow water ice (<10 m) at ${latTxt}: Cannot make local ${world.propellantName} — move to mid-latitude ice (Arcadia/Phlegra) or import H₂ from Earth`,
+    };
+  } else if (!firstFailure && isruActiveCfg && !iceTableViable) {
     firstFailure = {
       day: 1,
       code: "ICE_TABLE_TOO_DEEP",
@@ -494,7 +577,7 @@ export function simulateBase(rawConfig) {
     };
   } else if (!firstFailure && isruActiveCfg && !propGoalMet) {
     const boiloffCaused = !cfg.zboCryo && totalPropProducedKg / 1000.0 >= cfg.targetPropT * 0.95;
-    const commsHint = world.id === "moon" && !cfg.lunarlinkRelay ? " (Lunarlink OFF cut PSR mining uptime to 65%)" : "";
+    const commsHint = world.id === "moon" && !cfg.lunarlinkRelay ? ` (Lunarlink OFF cut PSR mining uptime to ${Math.round(psrCommsUptime * 100)}%)` : "";
     const gradeHint = world.id === "moon" && activeIceWtPct <= 1.5 ? ` at ${activeIceWtPct.toFixed(1)} wt% PSR ore (${kwhPerKgProp.toFixed(1)} kWh/kg)` : "";
     firstFailure = {
       day: world.durationDays,
@@ -593,4 +676,44 @@ export function runTradeComparison(worldId) {
       firstFailure: r.firstFailure?.reason || "Survives 100%",
     };
   });
+}
+
+/**
+ * Evaluate a specific NASA/SpaceX candidate landing site under the given base architecture.
+ * Uses the site's real orbital measurements (sunlight %, max shadow, Diviner ice depth, ore wt%, latitude)
+ * unless overridden by explicit user customization flags.
+ */
+export function simulateSite(siteOrId, archConfig, { respectSiteGeology = true } = {}) {
+  const worldId = archConfig.world === "mars" ? "mars" : "moon";
+  const site = typeof siteOrId === "string" ? getSiteById(worldId, siteOrId) : siteOrId;
+  const merged = {
+    ...archConfig,
+    world: site.world,
+    siteId: site.id,
+    siteName: `${site.world === "mars" ? "Mars" : "Moon"} · ${site.shortName}`,
+    siteHasLocalIce: site.hasLocalIce,
+  };
+  if (site.world === "moon") {
+    merged.siteSunlitFrac = site.sunlitFrac;
+    merged.siteMaxShadowHours = site.maxShadowHours;
+    merged.siteDirectEarthPct = site.directEarthPct;
+    if (respectSiteGeology) {
+      merged.moonIceWtPct = site.iceWtPct;
+      merged.moonIceDepthM = site.iceDepthM;
+    }
+  } else {
+    merged.siteLatitudeDeg = site.lat;
+    merged.siteIceWtPct = site.iceWtPct;
+  }
+  const result = simulateBase(merged);
+  return { site, result };
+}
+
+/**
+ * Evaluate every candidate site on a world simultaneously so every pin on the orbital map
+ * reflects live SURVIVES / FAILS status under the active base architecture!
+ */
+export function evaluateAllSites(worldId, archConfig, opts = {}) {
+  const sites = CANDIDATE_SITES[worldId === "mars" ? "mars" : "moon"];
+  return sites.map((site) => simulateSite(site, { ...archConfig, world: site.world }, opts));
 }
