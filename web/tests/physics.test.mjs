@@ -26,7 +26,7 @@ test("Mars Arcadia Planitia 12-step quadrature matches 96-step exact insolation 
   assert.ok(stormEnv.inEvent);
 });
 
-test("Moon: 2x 40 kWe FSP survives 120h shadow at Lucey 1 wt% PSR baseline (needs ~45 kW ISRU & ~2,000 t dirt)", () => {
+test("Moon: 2x 40 kWe FSP survives 120h shadow at 1 wt% conservative PSR baseline (needs ~45 kW ISRU & ~2,000 t dirt)", () => {
   const res = simulateBase({ world: "moon", ...PRESETS.moon.fsp_sustainable });
   assert.equal(res.survived, true, `failed: ${res.firstFailure?.reason}`);
   assert.equal(res.metrics.blackoutHours, 0);
@@ -37,7 +37,7 @@ test("Moon: 2x 40 kWe FSP survives 120h shadow at Lucey 1 wt% PSR baseline (need
   assert.ok(res.metrics.commonalityPct >= 65 && res.metrics.commonalityPct <= 85, `honest transfer ${res.metrics.commonalityPct}%`);
 });
 
-test("Moon: Prof. Lucey physics — 1 wt% requires 5.6x dirt & fails LCROSS-sized 25 kW plant; Diviner >2.5m blocks shallow ISRU", () => {
+test("Moon: 1 wt% PSR baseline requires 5.6x dirt & fails LCROSS-sized 25 kW plant; Diviner >2.5m blocks shallow ISRU", () => {
   const e1 = lunarIsruEnergy(1.0, 0.5);
   const e56 = lunarIsruEnergy(5.6, 0.0);
   assert.ok(e1.regolithPerKgH2O / e56.regolithPerKgH2O > 5.5, "1 wt% must require 5.6x dirt per kg H2O vs 5.6 wt%");

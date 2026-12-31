@@ -3,55 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SELENIA Web — Moon &amp; Mars Sustainable Base Architecture Simulator</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2307111d' stroke='%2362e4ff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ff9e64'/%3E%3C/svg%3E" />
+  <title>SELENIA — Moon &amp; Mars Sustainable Base Architecture Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2307111d' stroke='%232dccff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ff9e64'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <div id="app">
     <div id="viewport" aria-label="Interactive 3D Moon and Mars surface base"></div>
+    <div id="calloutLayer" class="callout-layer" aria-label="3D subsystem callouts"></div>
 
-    <!-- Top Mission Control Bar -->
+    <!-- Top Global Status Bar (Astro UXDS status hierarchy) -->
     <header class="topbar">
       <div class="brand">
         <div class="brand-dot" id="brandDot"></div>
         <div>
-          <div class="brand-title">SELENIA <span class="ver">v0.3</span></div>
+          <div class="brand-title">SELENIA <span class="ver">v0.4</span></div>
           <div class="brand-sub" id="worldSubtitle">Moon · Shackleton Rim · 89.5°S</div>
         </div>
       </div>
 
       <div class="world-switch" role="tablist" aria-label="Planet selector">
-        <button class="world-btn active" id="btnMoon" data-world="moon"><span class="lbl-full">Moon · Shackleton (365d)</span><span class="lbl-short">Moon</span></button>
-        <button class="world-btn" id="btnMars" data-world="mars"><span class="lbl-full">Mars · Arcadia (780 sols)</span><span class="lbl-short">Mars</span></button>
+        <button class="world-btn active" id="btnMoon" data-world="moon"><span class="lbl-full">Moon · Shackleton</span><span class="lbl-short">Moon</span></button>
+        <button class="world-btn" id="btnMars" data-world="mars"><span class="lbl-full">Mars · Arcadia</span><span class="lbl-short">Mars</span></button>
       </div>
 
       <div class="kpi-strip" id="kpiStrip"></div>
 
       <div class="top-actions">
-        <button class="chip-btn mobile-telemetry-btn" id="btnMobileTelemetry">Data</button>
-        <button class="chip-btn" id="btnCam">Overview</button>
+        <button class="chip-btn active" id="btnLabels" title="Toggle 3D callout labels">Labels</button>
+        <button class="chip-btn" id="btnTelemetry" title="Open telemetry chart &amp; trade matrix">Telemetry</button>
         <button class="chip-btn" id="btnSources">Assumptions</button>
         <button class="chip-btn" id="btnExport">Export</button>
       </div>
     </header>
 
-    <!-- Left Controls Drawer -->
+    <!-- Streamlined Left Control Rail (2-Tier Progressive Disclosure) -->
     <aside class="panel left-panel" id="leftPanel">
       <div class="panel-head">
-        <span class="mono-kicker" id="panelKicker">ARCHITECTURE TRADE STUDY</span>
-        <button class="mini-toggle" id="btnCollapseLeft" title="Toggle panel">−</button>
+        <span class="mono-kicker" id="panelKicker">MISSION CONTROLS</span>
+        <button class="mini-toggle" id="btnCollapseLeft" title="Toggle controls">−</button>
       </div>
 
       <div class="panel-body" id="leftBody">
-        <div class="verdict-card" id="verdictCard"></div>
-
-        <div class="section-lbl">Verified Presets</div>
+        <div class="section-lbl first-lbl">Scenarios</div>
         <div class="preset-list" id="presetList"></div>
 
-        <div class="section-lbl">Power &amp; Storage (TG-0301 · TG-0901/0902)</div>
+        <div class="section-lbl">Core Architecture</div>
         <div class="control-row">
-          <label>40 kWe FSP Reactors <strong id="valFsp">2</strong></label>
+          <label>Nuclear Reactors (40 kWe) <strong id="valFsp">2</strong></label>
           <input type="range" id="inFsp" min="0" max="35" step="1" value="2" />
         </div>
         <div class="control-row">
@@ -59,97 +58,132 @@
           <input type="range" id="inSolar" min="0" max="4000" step="20" value="0" />
         </div>
         <div class="control-row">
-          <label>Li-Ion Battery <strong id="valBatt">0.2 MWh</strong></label>
-          <input type="range" id="inBatt" min="0" max="12" step="0.2" value="0.2" />
+          <label>ISRU Fuel Plant <strong id="valIsru">45 kW</strong></label>
+          <input type="range" id="inIsru" min="0" max="1200" step="5" value="45" />
         </div>
 
-        <div class="section-lbl">Crew, ECLSS &amp; ISRU (BVAD · TG-0603/0606)</div>
-        <div class="control-row">
-          <label>Crew Size <strong id="valCrew">4</strong></label>
-          <input type="range" id="inCrew" min="2" max="12" step="1" value="4" />
-        </div>
-        <div class="control-row">
-          <label>ECLSS Closure</label>
-          <select id="inEclss">
-            <option value="open">Open-Loop (75% H₂O / 42% O₂)</option>
-            <option value="closed" selected>Closed-Loop (95% H₂O / 85% O₂)</option>
-            <option value="hydroponics">Closed + Hydroponics (+4 kWe/crew)</option>
-          </select>
-        </div>
-        <div class="control-row">
-          <label>ISRU Plant Power <strong id="valIsru">25 kW</strong></label>
-          <input type="range" id="inIsru" min="0" max="1200" step="5" value="25" />
-        </div>
-        <div class="control-row">
-          <label>Propellant Goal &amp; Tank <strong id="valTargetProp">15 t</strong></label>
-          <select id="inTargetProp">
-            <option value="15">15 t — Lunar Lander / Depot</option>
-            <option value="30">30 t — Mars Ascent Vehicle (MAV)</option>
-            <option value="100">100 t — Regional Cargo Hopper</option>
-            <option value="1200">1,200 t — Full Starship Refuel</option>
-          </select>
-        </div>
-
-        <div id="moonIsruControls">
-          <div class="section-lbl">Lunar PSR Ice &amp; Lunarlink (Diviner · FCC)</div>
+        <div id="moonPrimaryIce">
           <div class="control-row">
-            <label>PSR Ice Ore Grade <strong id="valIceWt">1.0 wt% (Conservative)</strong></label>
+            <label>Lunar PSR Ice Grade <strong id="valIceWt">1.0 wt%</strong></label>
             <select id="inIceWt">
-              <option value="0.5">0.5 wt% — Very Dry PSR (200 kg dirt / kg H₂O)</option>
-              <option value="1" selected>1.0 wt% — Avg PSR Baseline (Prof. Lucey, 100 kg/kg)</option>
-              <option value="2">2.0 wt% — Moderate Pocket (50 kg dirt / kg H₂O)</option>
-              <option value="5.6">5.6 wt% — LCROSS Cabeus Outlier (18 kg dirt / kg H₂O)</option>
+              <option value="0.5">0.5 wt% — Very Dry PSR (200 kg/kg)</option>
+              <option value="1" selected>1.0 wt% — Conservative PSR Baseline (100 kg/kg)</option>
+              <option value="2">2.0 wt% — Moderate Pocket (50 kg/kg)</option>
+              <option value="5.6">5.6 wt% — LCROSS Cabeus Outlier (18 kg/kg)</option>
             </select>
           </div>
-          <div class="control-row">
-            <label>Diviner Ice Depth <strong id="valIceDepth">0.5 m (Buried)</strong></label>
-            <input type="range" id="inIceDepth" min="-0.2" max="3.0" step="0.1" value="0.5" />
-            <div class="ice-hint" id="iceDepthHint">Permitted ≠ guaranteed · verify on <a href="https://quickmap.lroc.asu.edu" target="_blank" rel="noopener noreferrer">Lunar QuickMap</a></div>
-          </div>
-          <label class="toggle-row">
-            <input type="checkbox" id="inLunarlink" checked />
-            <span><strong>Lunarlink PSR Relay (288 sats)</strong> <small>(SpaceX FCC Dec 2026 · 98% vs 65% crater mining uptime)</small></span>
-          </label>
         </div>
 
-        <div class="section-lbl">NASA Dec 2026 Long-Pole Toggles</div>
-        <label class="toggle-row">
-          <input type="checkbox" id="inZbo" checked />
-          <span><strong>Active ZBO Cryocooler</strong> <small>(TG-1106 · stops LH₂/CH₄/LOX boil-off)</small></span>
-        </label>
-        <label class="toggle-row">
-          <input type="checkbox" id="inDust" checked />
-          <span><strong>Sintered Pad + Dust Shield</strong> <small>(TG-0801/0802 · −85% solar &amp; −80% rad fouling)</small></span>
-        </label>
+        <div id="marsPrimaryGoal" style="display:none">
+          <div class="control-row">
+            <label>Propellant Goal <strong id="valTargetPropMars">30 t</strong></label>
+            <select id="inTargetPropMars">
+              <option value="15">15 t — Small Hopper / Depot</option>
+              <option value="30" selected>30 t — Mars Ascent Vehicle (MAV)</option>
+              <option value="100">100 t — Regional Cargo Hopper</option>
+              <option value="1200">1,200 t — Full Starship Refuel</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tier 2: Collapsible Engineering & Long-Pole Controls -->
+        <details class="adv-drawer" id="advDrawer">
+          <summary>Advanced Engineering &amp; Long-Poles</summary>
+          <div class="adv-body">
+            <div class="control-row">
+              <label>Li-Ion Battery <strong id="valBatt">0.2 MWh</strong></label>
+              <input type="range" id="inBatt" min="0" max="12" step="0.2" value="0.2" />
+            </div>
+            <div class="control-row">
+              <label>Crew Size <strong id="valCrew">4</strong></label>
+              <input type="range" id="inCrew" min="2" max="12" step="1" value="4" />
+            </div>
+            <div class="control-row">
+              <label>Life Support (ECLSS)</label>
+              <select id="inEclss">
+                <option value="open">Open-Loop (75% H₂O / 42% O₂)</option>
+                <option value="closed" selected>Closed-Loop (95% H₂O / 85% O₂)</option>
+                <option value="hydroponics">Closed + Hydroponics (+4 kWe/crew)</option>
+              </select>
+            </div>
+            <div class="control-row" id="moonGoalRow">
+              <label>Propellant Goal &amp; Tank <strong id="valTargetProp">15 t</strong></label>
+              <select id="inTargetProp">
+                <option value="15" selected>15 t — Lunar Lander / Depot</option>
+                <option value="30">30 t — Mars Ascent Vehicle (MAV)</option>
+                <option value="100">100 t — Regional Cargo Hopper</option>
+                <option value="1200">1,200 t — Full Starship Refuel</option>
+              </select>
+            </div>
+
+            <div id="moonAdvControls">
+              <div class="control-row">
+                <label>Diviner Ice Depth <strong id="valIceDepth">0.5 m</strong></label>
+                <input type="range" id="inIceDepth" min="-0.2" max="3.0" step="0.1" value="0.5" />
+                <div class="ice-hint">Permitted ≠ guaranteed · verify on <a href="https://quickmap.lroc.asu.edu" target="_blank" rel="noopener noreferrer">Lunar QuickMap</a></div>
+              </div>
+              <label class="toggle-row">
+                <input type="checkbox" id="inLunarlink" checked />
+                <span><strong>Lunarlink PSR Relay (288 sats)</strong> <small>98% vs 65% crater mining uptime</small></span>
+              </label>
+            </div>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="inZbo" checked />
+              <span><strong>Active ZBO Cryocooler</strong> <small>Stops LH₂/CH₄/LOX boil-off (TG-1106)</small></span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="inDust" checked />
+              <span><strong>Sintered Pad + Dust Shield</strong> <small>−85% solar &amp; −80% radiator fouling</small></span>
+            </label>
+          </div>
+        </details>
 
         <div class="disclosure">
-          Grounded in NASA Dec 17, 2026 Architecture, BVAD, FSP, DRA 5.0 Sabatier, Appelbaum-Flood, LRO/Diviner, and SpaceX Lunarlink FCC filing. Lunar ice defaults updated from 5.6 wt% LCROSS to 1.0 wt% PSR average + Diviner depth-to-ice-table after feedback from Prof. Paul G. Lucey (UH HIGP). Conceptual trade-study, not flight software.
+          Click any 3D module to inspect it. Grounded in NASA Architecture, BVAD, FSP, DRA 5.0 Sabatier, LRO/Diviner (1 wt% PSR baseline), and Lunarlink FCC filing. Conceptual trade-study, not flight software.
         </div>
       </div>
     </aside>
 
-    <!-- Right Telemetry & Mass Trade Comparison Panel -->
-    <aside class="panel right-panel" id="rightPanel">
+    <!-- Contextual 3D Module Inspector Popover (Just-in-Time Disclosure) -->
+    <section class="inspector-card" id="inspectorCard" hidden aria-live="polite"></section>
+
+    <!-- On-Demand Right Telemetry & Mass Trade Slide-Over Drawer (collapsed by default!) -->
+    <aside class="panel right-panel drawer-hidden" id="rightPanel" aria-label="Telemetry and trade matrix">
       <div class="panel-head">
-        <span class="mono-kicker">TELEMETRY &amp; MASS TRADE MATRIX</span>
-        <button class="mini-toggle" id="btnCollapseRight" title="Toggle panel">−</button>
+        <span class="mono-kicker">TELEMETRY &amp; MASS TRADES</span>
+        <button class="mini-toggle" id="btnCloseRight" title="Close telemetry">×</button>
       </div>
       <div class="panel-body" id="rightBody">
+        <div class="verdict-card" id="verdictCard"></div>
+
         <div class="chart-wrap">
           <div class="chart-head">
             <span>Avg Power (kW) &amp; Usable Fuel (t)</span>
             <span class="chart-legend"><i class="leg-gen"></i>Gen <i class="leg-prop"></i>Fuel <i class="leg-ev"></i>Event</span>
           </div>
-          <canvas id="telemetryChart" width="330" height="146"></canvas>
+          <canvas id="telemetryChart" width="330" height="142"></canvas>
         </div>
 
-        <div class="section-lbl">Mass, Thermal &amp; Excavation Summary</div>
+        <div class="section-lbl">Mass, Thermal &amp; Excavation</div>
         <div class="metric-grid" id="detailMetrics"></div>
 
         <div class="section-lbl">Architecture Comparison (Total Landed Mass)</div>
         <div class="trade-list" id="tradeList"></div>
       </div>
     </aside>
+
+    <!-- Actionable Floating Failure Banner (Bret Victor Explorable Fix) -->
+    <div class="failure-banner" id="failureBanner" hidden aria-live="polite"></div>
+
+    <!-- Smooth Camera Preset Rail (bottom-right above timeline) -->
+    <div class="cam-strip" id="camStrip" role="group" aria-label="Camera views">
+      <button class="cam-btn active" data-cam="hero">Hero</button>
+      <button class="cam-btn" data-cam="top">Top</button>
+      <button class="cam-btn" data-cam="starship">Pad</button>
+      <button class="cam-btn" data-cam="isru">ISRU</button>
+      <button class="cam-btn" data-cam="fsp">Power</button>
+    </div>
 
     <!-- Bottom Interactive Timeline Scrubber -->
     <footer class="timeline-bar">

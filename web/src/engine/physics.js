@@ -86,7 +86,7 @@ export function activeZboPowerKw(worldId, storedPropT) {
 /**
  * Lunar PSR water extraction energy (kWh per kg H2O) and propellant energy (kWh per kg 6:1 LOX/LH2)
  * as an explicit physical function of ore grade (wt%) and NASA LRO Diviner depth-to-ice-table (m).
- * - wtPct = 1.0% (Prof. Lucey conservative PSR avg): 100 kg dirt heated per 1 kg H2O -> ~10.6 kWh/kg H2O -> ~23.4 kWh/kg prop.
+ * - wtPct = 1.0% (conservative lunar PSR avg): 100 kg dirt heated per 1 kg H2O -> ~10.6 kWh/kg H2O -> ~23.4 kWh/kg prop.
  * - wtPct = 5.6% (LCROSS Cabeus extreme outlier): 17.9 kg dirt heated per 1 kg H2O -> ~3.1 kWh/kg H2O -> ~13.9 kWh/kg prop.
  * - digDepthM > 2.5 m: stability table deeper than 2.5 m -> shallow surface ISRU unviable (returns viable: false).
  */

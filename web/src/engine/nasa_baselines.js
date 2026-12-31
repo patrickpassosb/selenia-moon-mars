@@ -41,8 +41,8 @@ export const SOURCES = [
     url: "https://doi.org/10.1126/science.1186986",
   },
   {
-    id: "DIVINER-LUCEY",
-    title: "NASA LRO Diviner Depth-to-Ice-Table (QuickMap: 'South Pole Ice Depth Stability - Current') & Prof. Paul G. Lucey (UH HIGP) 1 wt% Conservative PSR Baseline",
+    id: "DIVINER-PSR",
+    title: "NASA LRO Diviner Depth-to-Ice-Table (QuickMap: 'South Pole Ice Depth Stability - Current') & 1 wt% Conservative PSR Average Baseline",
     url: "https://quickmap.lroc.asu.edu",
   },
   {
@@ -242,7 +242,7 @@ export const WORLDS = {
     eventStartDay: 180,
     eventEndDay: 185, // 5 full Earth days = 120 hours of polar winter occultation
     sinkK: 215.0,
-    iceWtPct: 1.0, // Conservative PSR average (Prof. Paul G. Lucey, UH); LCROSS 5.6 wt% is an extreme outlier
+    iceWtPct: 1.0, // Conservative average lunar PSR baseline; LCROSS 5.6 wt% is an extreme outlier
     iceDepthM: 0.5, // NASA LRO Diviner depth-to-ice-table (<0 surface, 0-2.5m buried, >2.5m too warm/deep)
     propellantName: "LOX / LH₂ (6:1)",
     targetPropellantT: 15.0,
