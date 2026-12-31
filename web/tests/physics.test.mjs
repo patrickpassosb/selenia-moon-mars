@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PRESETS, WORLDS } from "../src/engine/nasa_baselines.js";
-import { activeZboPowerKw, radiatorKwPerM2, runTradeComparison, simulateBase, solarEnvironment } from "../src/engine/physics.js";
+import { activeZboPowerKw, lunarIsruEnergy, radiatorKwPerM2, runTradeComparison, simulateBase, solarEnvironment } from "../src/engine/physics.js";
 
 test("Stefan-Boltzmann multi-temperature radiator obeys Second Law (285 K habitat << 385 K FSP)", () => {
   const habMoon = radiatorKwPerM2(215, 285);
@@ -26,14 +26,40 @@ test("Mars Arcadia Planitia 12-step quadrature matches 96-step exact insolation 
   assert.ok(stormEnv.inEvent);
 });
 
-test("Moon: 2x 40 kWe FSP survives 120h winter topographic shadow and meets 15 t LOX/LH2 goal", () => {
+test("Moon: 2x 40 kWe FSP survives 120h shadow at Lucey 1 wt% PSR baseline (needs ~45 kW ISRU & ~2,000 t dirt)", () => {
   const res = simulateBase({ world: "moon", ...PRESETS.moon.fsp_sustainable });
-  assert.equal(res.survived, true);
+  assert.equal(res.survived, true, `failed: ${res.firstFailure?.reason}`);
   assert.equal(res.metrics.blackoutHours, 0);
+  assert.equal(res.metrics.activeIceWtPct, 1.0);
   assert.ok(res.metrics.storedPropT >= 15.0 && res.metrics.storedPropT <= 16.0, `capped tank got ${res.metrics.storedPropT} t`);
   assert.equal(res.metrics.boiloffT, 0);
-  assert.ok(res.metrics.regolithExcavatedT > 300, "5.6 wt% LCROSS regolith excavation must be tracked");
+  assert.ok(res.metrics.regolithExcavatedT > 1800, `1 wt% PSR must dig ~1,950 t dirt, got ${res.metrics.regolithExcavatedT} t`);
   assert.ok(res.metrics.commonalityPct >= 65 && res.metrics.commonalityPct <= 85, `honest transfer ${res.metrics.commonalityPct}%`);
+});
+
+test("Moon: Prof. Lucey physics — 1 wt% requires 5.6x dirt & fails LCROSS-sized 25 kW plant; Diviner >2.5m blocks shallow ISRU", () => {
+  const e1 = lunarIsruEnergy(1.0, 0.5);
+  const e56 = lunarIsruEnergy(5.6, 0.0);
+  assert.ok(e1.regolithPerKgH2O / e56.regolithPerKgH2O > 5.5, "1 wt% must require 5.6x dirt per kg H2O vs 5.6 wt%");
+  assert.ok(e1.kwhPerKgProp > 22 && e56.kwhPerKgProp < 15, `expected ~23.8 vs ~13.9 kWh/kg, got ${e1.kwhPerKgProp} vs ${e56.kwhPerKgProp}`);
+
+  // A 25 kW plant sized for LCROSS 5.6% succeeds at 5.6% but FAILS at conservative 1.0% PSR!
+  const lcrossOk = simulateBase({ world: "moon", ...PRESETS.moon.lcross_trap, moonIceWtPct: 5.6, moonIceDepthM: 0.0 });
+  const trapFail = simulateBase({ world: "moon", ...PRESETS.moon.lcross_trap });
+  assert.equal(lcrossOk.survived, true, "25 kW plant should succeed at optimistic 5.6 wt% LCROSS pocket");
+  assert.equal(trapFail.survived, false, "25 kW plant must FAIL 15 t goal at realistic 1.0 wt% PSR");
+  assert.equal(trapFail.firstFailure?.code, "PROP_SHORTFALL");
+
+  // Diviner > 2.5 m -> too warm for shallow stability
+  const tooDeep = simulateBase({ world: "moon", ...PRESETS.moon.fsp_sustainable, moonIceDepthM: 2.8 });
+  assert.equal(tooDeep.survived, false);
+  assert.equal(tooDeep.firstFailure?.code, "ICE_TABLE_TOO_DEEP");
+
+  // Turning off Lunarlink PSR relay (98% -> 65% crater uptime) causes a 45 kW plant at 1 wt% to fall short!
+  const noRelay = simulateBase({ world: "moon", ...PRESETS.moon.fsp_sustainable, lunarlinkRelay: false });
+  assert.equal(noRelay.survived, false);
+  assert.equal(noRelay.metrics.psrCommsUptimePct, 65);
+  assert.equal(noRelay.firstFailure?.code, "PROP_SHORTFALL");
 });
 
 test("Moon: Solar + 3.2 MWh battery survives normal months but blacks out during 120h shadow", () => {
@@ -51,8 +77,8 @@ test("Moon: Flagship Passive Cryo preset FAILS via TG-1106 LH2 boil-off & higher
   assert.ok(res.metrics.strandedPropT > 1.0, `expected off-ratio stranded LOX, got ${res.metrics.strandedPropT} t`);
 
   // Monotonicity check: increasing ISRU power on passive cryo must NEVER produce LESS usable fuel!
-  const hi = simulateBase({ world: "moon", ...PRESETS.moon.passive_cryo_trap, fspCount: 4, isruPowerKw: 60 });
-  assert.ok(hi.metrics.storedPropT > res.metrics.storedPropT, `expected monotonic increase: 60kW=${hi.metrics.storedPropT} > 25kW=${res.metrics.storedPropT}`);
+  const hi = simulateBase({ world: "moon", ...PRESETS.moon.passive_cryo_trap, fspCount: 4, isruPowerKw: 90 });
+  assert.ok(hi.metrics.storedPropT > res.metrics.storedPropT, `expected monotonic increase: 90kW=${hi.metrics.storedPropT} > 45kW=${res.metrics.storedPropT}`);
 });
 
 test("Mars: 2x 40 kWe FSP survives 780 sols + 60-sol perihelion dust storm and hits 30 t Methalox", () => {
@@ -88,10 +114,10 @@ test("Mass conservation: Zero ISRU power NEVER gives free Earth water/O2 consuma
 });
 
 test("PMAD Priority: ZBO genuinely sheds before crew blackout and never yields power to ISRU", () => {
-  // 10 crew closed ECLSS = 38.0 kW life support; 1x FSP (40 kW) + 200 m2 solar + 0 battery:
-  // In polar shadow, surplus = 2.0 kW < full ZBO (~2.6 kW) -> ZBO gets partial power, ISRU gets 0, crew blackout = 0!
+  // 10 crew closed ECLSS = 38.0 kW life support; 1x FSP (40 kW) + 350 m2 solar + 0 battery + 50 kW ISRU:
+  // Stored prop climbs > 11 t -> ZBO wants ~2.3-2.6 kW > 2.0 kW shadow surplus -> ZBO partially sheds, ISRU = 0, crew blackout = 0!
   const res = simulateBase({
-    world: "moon", crew: 10, fspCount: 1, solarM2: 200, batteryMwh: 0, eclss: "closed", isruOn: true, isruPowerKw: 30, zboCryo: true, dustShield: true, targetPropT: 15,
+    world: "moon", crew: 10, fspCount: 1, solarM2: 350, batteryMwh: 0, eclss: "closed", isruOn: true, isruPowerKw: 50, zboCryo: true, dustShield: true, targetPropT: 15,
   });
   assert.equal(res.metrics.blackoutHours, 0, "crew life support must NEVER black out when FSP > lifeSupportKw");
   assert.ok(res.metrics.boiloffT > 0, "ZBO must actually partially shed during shadow (non-zero boiloff proves shedding ran)");
@@ -101,9 +127,10 @@ test("Trade comparison derives directly from PRESETS with zero drift", () => {
   for (const w of ["moon", "mars"]) {
     const rows = runTradeComparison(w);
     const directSolar = simulateBase({ world: w, ...PRESETS[w].solar_only });
-    assert.equal(rows.length, 4);
+    const solarRow = rows.find((r) => r.name === PRESETS[w].solar_only.label);
+    assert.ok(rows.length >= 4);
     assert.equal(rows[0].survived, true);
-    assert.equal(rows[2].storedPropT, directSolar.metrics.storedPropT);
-    assert.equal(rows[2].blackoutHours, directSolar.metrics.blackoutHours);
+    assert.equal(solarRow.storedPropT, directSolar.metrics.storedPropT);
+    assert.equal(solarRow.blackoutHours, directSolar.metrics.blackoutHours);
   }
 });

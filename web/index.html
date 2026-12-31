@@ -16,7 +16,7 @@
       <div class="brand">
         <div class="brand-dot" id="brandDot"></div>
         <div>
-          <div class="brand-title">SELENIA <span class="ver">WEB MVP</span></div>
+          <div class="brand-title">SELENIA <span class="ver">v0.3</span></div>
           <div class="brand-sub" id="worldSubtitle">Moon · Shackleton Rim · 89.5°S</div>
         </div>
       </div>
@@ -31,7 +31,7 @@
       <div class="top-actions">
         <button class="chip-btn mobile-telemetry-btn" id="btnMobileTelemetry">Data</button>
         <button class="chip-btn" id="btnCam">Overview</button>
-        <button class="chip-btn" id="btnSources">Sources</button>
+        <button class="chip-btn" id="btnSources">Assumptions</button>
         <button class="chip-btn" id="btnExport">Export</button>
       </div>
     </header>
@@ -90,6 +90,28 @@
           </select>
         </div>
 
+        <div id="moonIsruControls">
+          <div class="section-lbl">Lunar PSR Ice &amp; Lunarlink (Diviner · FCC)</div>
+          <div class="control-row">
+            <label>PSR Ice Ore Grade <strong id="valIceWt">1.0 wt% (Conservative)</strong></label>
+            <select id="inIceWt">
+              <option value="0.5">0.5 wt% — Very Dry PSR (200 kg dirt / kg H₂O)</option>
+              <option value="1" selected>1.0 wt% — Avg PSR Baseline (Prof. Lucey, 100 kg/kg)</option>
+              <option value="2">2.0 wt% — Moderate Pocket (50 kg dirt / kg H₂O)</option>
+              <option value="5.6">5.6 wt% — LCROSS Cabeus Outlier (18 kg dirt / kg H₂O)</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>Diviner Ice Depth <strong id="valIceDepth">0.5 m (Buried)</strong></label>
+            <input type="range" id="inIceDepth" min="-0.2" max="3.0" step="0.1" value="0.5" />
+            <div class="ice-hint" id="iceDepthHint">Permitted ≠ guaranteed · verify on <a href="https://quickmap.lroc.asu.edu" target="_blank" rel="noopener noreferrer">Lunar QuickMap</a></div>
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="inLunarlink" checked />
+            <span><strong>Lunarlink PSR Relay (288 sats)</strong> <small>(SpaceX FCC Dec 2026 · 98% vs 65% crater mining uptime)</small></span>
+          </label>
+        </div>
+
         <div class="section-lbl">NASA Dec 2026 Long-Pole Toggles</div>
         <label class="toggle-row">
           <input type="checkbox" id="inZbo" checked />
@@ -101,7 +123,7 @@
         </label>
 
         <div class="disclosure">
-          Grounded in NASA Dec 17, 2026 Human Exploration Architecture, BVAD, FSP, DRA 5.0-derived Sabatier, Appelbaum-Flood Mars solar, LRO/LCROSS &amp; MCS/THEMIS/SHARAD. 3D layout is a compressed schematic (real FSP uses ~1 km standoff). An AI coding agent helped build the physics &amp; 3D code; no aerospace engineer has reviewed it yet.
+          Grounded in NASA Dec 17, 2026 Architecture, BVAD, FSP, DRA 5.0 Sabatier, Appelbaum-Flood, LRO/Diviner, and SpaceX Lunarlink FCC filing. Lunar ice defaults updated from 5.6 wt% LCROSS to 1.0 wt% PSR average + Diviner depth-to-ice-table after feedback from Prof. Paul G. Lucey (UH HIGP). Conceptual trade-study, not flight software.
         </div>
       </div>
     </aside>
@@ -143,12 +165,12 @@
       <button class="chip-btn event-jump" id="btnJumpEvent">Jump to 120h Shadow</button>
     </footer>
 
-    <!-- NASA Sources & Limitations Modal -->
+    <!-- Plain-English Assumptions & NASA Sources Modal -->
     <dialog id="sourcesDialog" class="modal">
       <div class="modal-head">
         <div>
-          <div class="mono-kicker">PRIMARY CITATIONS &amp; HONEST LIMITS</div>
-          <h2>NASA Dec 17, 2026 Baselines &amp; Model Scope</h2>
+          <div class="mono-kicker">PLAIN-ENGLISH MODEL ASSUMPTIONS &amp; PRIMARY CITATIONS</div>
+          <h2>Active Assumptions &amp; Scientific Sources</h2>
         </div>
         <button class="chip-btn" id="btnCloseSources">Close</button>
       </div>

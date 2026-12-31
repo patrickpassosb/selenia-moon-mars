@@ -37,8 +37,18 @@ export const SOURCES = [
   },
   {
     id: "LCROSS-2010",
-    title: "Colaprete et al. (Science 2010) — LCROSS Cabeus/South Pole Water Ice (5.6 wt%)",
+    title: "Colaprete et al. (Science 2010) — LCROSS Cabeus Impact (5.6 wt% H₂O, extreme lunar outlier)",
     url: "https://doi.org/10.1126/science.1186986",
+  },
+  {
+    id: "DIVINER-LUCEY",
+    title: "NASA LRO Diviner Depth-to-Ice-Table (QuickMap: 'South Pole Ice Depth Stability - Current') & Prof. Paul G. Lucey (UH HIGP) 1 wt% Conservative PSR Baseline",
+    url: "https://quickmap.lroc.asu.edu",
+  },
+  {
+    id: "SPACEX-LUNARLINK",
+    title: "SpaceX FCC Application (Dec 28, 2026) — Lunarlink Constellation (288 lunar-orbit + 317 cislunar comms/nav satellites for shadowed PSR operations)",
+    url: "https://www.spacex.com/",
   },
   {
     id: "PIQUEUX-2019",
@@ -148,8 +158,16 @@ export const HARDWARE = {
     moonOF: 6.0,
     moonUsablePropPerKgWater: 0.7833,
     moonExcessO2PerKgWater: 0.2167,
-    moonKwhPerKgProp: 13.5, // Mining + 40 K PSR heating (5.6 wt% ice) + electrolysis + 20 K LH2 liquefaction
-    moonWaterMineKwhPerKg: 2.2, // Thermal extraction of 1 kg crew water from 17.9 kg PSR regolith
+    // Separate ore-grade-independent chemical/cryo work from ore-grade-dependent PSR regolith heating!
+    // Electrolysis (6.64) + 20K LH2 liquefaction (2.29) + 90K LOX liquefaction (0.94) = 9.9 kWh per kg usable 6:1 prop
+    moonChemCryoKwhPerKgProp: 9.9,
+    // Thermal extraction per kg H2O from 40 K PSR regolith:
+    //   Ice sublimation/heating (~0.83 kWh/kg / 0.55 thermal eff = 1.51 kWh)
+    //   + Dry regolith heating (0.047 kWh/kg / 0.55 = 0.085 kWh per kg dirt heated)
+    //   + Mechanical excavation/haulage (0.006 kWh per kg dirt dug, scaled by overburden stripping depth)
+    moonIceSublimKwhPerKgH2O: 1.51,
+    moonRegolithHeatKwhPerKgDirt: 0.085,
+    moonExcavationKwhPerKgDirt: 0.006,
     moonO2ElectrolysisKwhPerKg: 6.2,
     moonWasteHeatFrac: 0.68,
     // Mars 3.5:1 Methalox (DRA 5.0-derived water-fed Sabatier):
@@ -195,6 +213,15 @@ export const HARDWARE = {
     transferFactor: 0.35, // Lunar electrostatic vacuum dust vs Martian windblown dust
     gap: "TG-0801 / TG-0802 / TG-0505",
   },
+  lunarlinkRelay: {
+    id: "lunarlink",
+    name: "Lunarlink Orbital PSR Relay (SpaceX 288-sat)",
+    terminalMassT: 0.15, // User laser/RF surface terminal
+    surfaceTowerMassT: 0.95, // Fallback tall rim relay mast if no orbital constellation
+    relayUptimeFactor: 0.98, // Continuous PSR crater-floor teleoperation & navigation
+    noRelayUptimeFactor: 0.65, // Direct-to-Earth rim occlusion limits shadowed-crater mining duty cycle
+    transferFactor: 0.80,
+  },
 };
 
 export const WORLDS = {
@@ -215,7 +242,8 @@ export const WORLDS = {
     eventStartDay: 180,
     eventEndDay: 185, // 5 full Earth days = 120 hours of polar winter occultation
     sinkK: 215.0,
-    iceWtPct: 5.6, // LCROSS
+    iceWtPct: 1.0, // Conservative PSR average (Prof. Paul G. Lucey, UH); LCROSS 5.6 wt% is an extreme outlier
+    iceDepthM: 0.5, // NASA LRO Diviner depth-to-ice-table (<0 surface, 0-2.5m buried, >2.5m too warm/deep)
     propellantName: "LOX / LH₂ (6:1)",
     targetPropellantT: 15.0,
     dustDecayPctPerDay: 0.06,
@@ -255,7 +283,23 @@ export const WORLDS = {
 export const PRESETS = {
   moon: {
     fsp_sustainable: {
-      label: "2× 40 kWe FSP Nuclear (Recommended)",
+      label: "2× FSP · 1% PSR Ice + Lunarlink (Recommended)",
+      crew: 4,
+      fspCount: 2,
+      solarM2: 0,
+      batteryMwh: 0.2,
+      eclss: "closed",
+      isruOn: true,
+      isruPowerKw: 45,
+      zboCryo: true,
+      dustShield: true,
+      lunarlinkRelay: true,
+      moonIceWtPct: 1.0,
+      moonIceDepthM: 0.5,
+      targetPropT: 15,
+    },
+    lcross_trap: {
+      label: "LCROSS Trap: 25 kW Plant at 1% Ice (Fails!)",
       crew: 4,
       fspCount: 2,
       solarM2: 0,
@@ -265,6 +309,9 @@ export const PRESETS = {
       isruPowerKw: 25,
       zboCryo: true,
       dustShield: true,
+      lunarlinkRelay: true,
+      moonIceWtPct: 1.0,
+      moonIceDepthM: 0.5,
       targetPropT: 15,
     },
     solar_only: {
@@ -275,22 +322,28 @@ export const PRESETS = {
       batteryMwh: 3.2,
       eclss: "closed",
       isruOn: true,
-      isruPowerKw: 25,
+      isruPowerKw: 45,
       zboCryo: true,
       dustShield: false,
+      lunarlinkRelay: true,
+      moonIceWtPct: 1.0,
+      moonIceDepthM: 0.5,
       targetPropT: 15,
     },
     passive_cryo_trap: {
-      label: "2× FSP + Passive Cryo (Tests TG-1106 Boil-Off)",
+      label: "2× FSP + Passive Cryo (TG-1106 Boil-Off)",
       crew: 4,
       fspCount: 2,
       solarM2: 0,
       batteryMwh: 0.2,
       eclss: "closed",
       isruOn: true,
-      isruPowerKw: 25,
+      isruPowerKw: 45,
       zboCryo: false,
       dustShield: true,
+      lunarlinkRelay: true,
+      moonIceWtPct: 1.0,
+      moonIceDepthM: 0.5,
       targetPropT: 15,
     },
   },

@@ -84,6 +84,38 @@ export function activeZboPowerKw(worldId, storedPropT) {
 }
 
 /**
+ * Lunar PSR water extraction energy (kWh per kg H2O) and propellant energy (kWh per kg 6:1 LOX/LH2)
+ * as an explicit physical function of ore grade (wt%) and NASA LRO Diviner depth-to-ice-table (m).
+ * - wtPct = 1.0% (Prof. Lucey conservative PSR avg): 100 kg dirt heated per 1 kg H2O -> ~10.6 kWh/kg H2O -> ~23.4 kWh/kg prop.
+ * - wtPct = 5.6% (LCROSS Cabeus extreme outlier): 17.9 kg dirt heated per 1 kg H2O -> ~3.1 kWh/kg H2O -> ~13.9 kWh/kg prop.
+ * - digDepthM > 2.5 m: stability table deeper than 2.5 m -> shallow surface ISRU unviable (returns viable: false).
+ */
+export function lunarIsruEnergy(wtPct = 1.0, digDepthM = 0.5) {
+  const safeWt = Math.max(0.2, Math.min(10.0, Number(wtPct)));
+  const depth = Number(digDepthM);
+  const viable = depth <= 2.5;
+  const regolithPerKgH2O = 100.0 / safeWt;
+  // Overburden stripping: dry surface layer above buried ice (0..2.5 m) requires mechanical digging/haulage, not oven baking
+  const overburdenFactor = depth > 0 ? 1.0 + 0.6 * depth : 1.0;
+  const waterMineKwhPerKg =
+    HARDWARE.isruPlant.moonIceSublimKwhPerKgH2O +
+    regolithPerKgH2O * HARDWARE.isruPlant.moonRegolithHeatKwhPerKgDirt +
+    regolithPerKgH2O * HARDWARE.isruPlant.moonExcavationKwhPerKgDirt * overburdenFactor;
+  const kwhPerKgProp =
+    HARDWARE.isruPlant.moonChemCryoKwhPerKgProp +
+    waterMineKwhPerKg / HARDWARE.isruPlant.moonUsablePropPerKgWater;
+  return {
+    viable,
+    wtPct: safeWt,
+    digDepthM: depth,
+    regolithPerKgH2O,
+    overburdenFactor,
+    waterMineKwhPerKg,
+    kwhPerKgProp,
+  };
+}
+
+/**
  * Run a deterministic mission simulation for Moon (365 Earth days) or Mars (780 sols).
  */
 export function simulateBase(rawConfig) {
@@ -94,14 +126,17 @@ export function simulateBase(rawConfig) {
   const cfg = {
     world: world.id,
     crew: Math.max(1, Math.min(20, Number(rawConfig.crew ?? 4))),
-    fspCount: Math.max(0, Math.min(60, Number(rawConfig.fspCount ?? 2))),
+    fspCount: Math.max(0, Math.min(120, Number(rawConfig.fspCount ?? 2))),
     solarM2: Math.max(0, Math.min(20000, Number(rawConfig.solarM2 ?? 0))),
     batteryMwh: Math.max(0, Math.min(50, Number(rawConfig.batteryMwh ?? 0.2))),
     eclss: eclssKey,
     isruOn: Boolean(rawConfig.isruOn ?? true),
-    isruPowerKw: Math.max(0, Math.min(2500, Number(rawConfig.isruPowerKw ?? 25))),
+    isruPowerKw: Math.max(0, Math.min(4000, Number(rawConfig.isruPowerKw ?? (world.id === "moon" ? 45 : 25)))),
     zboCryo: Boolean(rawConfig.zboCryo ?? true),
     dustShield: Boolean(rawConfig.dustShield ?? true),
+    lunarlinkRelay: Boolean(rawConfig.lunarlinkRelay ?? true),
+    moonIceWtPct: Math.max(0.2, Math.min(10.0, Number(rawConfig.moonIceWtPct ?? WORLDS.moon.iceWtPct))),
+    moonIceDepthM: Math.max(-0.5, Math.min(3.0, Number(rawConfig.moonIceDepthM ?? WORLDS.moon.iceDepthM))),
     targetPropT: Math.max(5, Math.min(1500, Number(rawConfig.targetPropT ?? world.targetPropellantT))),
   };
 
@@ -154,10 +189,17 @@ export function simulateBase(rawConfig) {
   let firstFailure = null;
 
   const isru = HARDWARE.isruPlant;
-  const kwhPerKgProp = world.id === "moon" ? isru.moonKwhPerKgProp : isru.marsKwhPerKgProp;
+  const lunarEnergy = world.id === "moon" ? lunarIsruEnergy(cfg.moonIceWtPct, cfg.moonIceDepthM) : null;
+  const iceTableViable = world.id === "moon" ? lunarEnergy.viable : true;
+  const psrCommsUptime = world.id === "moon"
+    ? (cfg.lunarlinkRelay ? HARDWARE.lunarlinkRelay.relayUptimeFactor : HARDWARE.lunarlinkRelay.noRelayUptimeFactor)
+    : 1.0;
+  const activeIceWtPct = world.id === "moon" ? lunarEnergy.wtPct : world.iceWtPct;
+
+  const kwhPerKgProp = world.id === "moon" ? lunarEnergy.kwhPerKgProp : isru.marsKwhPerKgProp;
   const usablePropPerKgWater = world.id === "moon" ? isru.moonUsablePropPerKgWater : isru.marsUsablePropPerKgWater;
   const excessO2PerKgWater = world.id === "moon" ? isru.moonExcessO2PerKgWater : isru.marsExcessO2PerKgWater;
-  const waterMineKwhPerKg = world.id === "moon" ? isru.moonWaterMineKwhPerKg : isru.marsWaterMineKwhPerKg;
+  const waterMineKwhPerKg = world.id === "moon" ? lunarEnergy.waterMineKwhPerKg : isru.marsWaterMineKwhPerKg;
   const o2ElecKwhPerKg = world.id === "moon" ? isru.moonO2ElectrolysisKwhPerKg : isru.marsO2ElectrolysisKwhPerKg;
 
   const passiveFuelFracPerDay =
@@ -264,8 +306,9 @@ export function simulateBase(rawConfig) {
     totalCrewO2NeedKg += crewO2StepKg;
 
     let isruUsedKw = 0.0;
-    if (cfg.isruOn && lifeSupportMet && zboFullyMet && surplusKw > 0.25 && cfg.isruPowerKw > 0) {
-      let remIsruKwh = Math.min(cfg.isruPowerKw, surplusKw) * dtHours;
+    if (cfg.isruOn && iceTableViable && lifeSupportMet && zboFullyMet && surplusKw > 0.25 && cfg.isruPowerKw > 0) {
+      const effectiveIsruKw = Math.min(cfg.isruPowerKw, surplusKw) * psrCommsUptime;
+      let remIsruKwh = effectiveIsruKw * dtHours;
 
       // 4a. Direct water mining for crew potable make-up (1 kg ice -> 1 kg crew water; strict mass conservation!)
       const waterEnergyNeeded = crewWaterStepKg * waterMineKwhPerKg;
@@ -309,7 +352,7 @@ export function simulateBase(rawConfig) {
         remIsruKwh -= o2MadeKg * o2ElecKwhPerKg;
       }
 
-      isruUsedKw = Math.min(cfg.isruPowerKw, surplusKw) - remIsruKwh / dtHours;
+      isruUsedKw = effectiveIsruKw - remIsruKwh / dtHours;
     } else if (excessO2BufferKg > 0) {
       const usedFromExcess = Math.min(crewO2StepKg, excessO2BufferKg);
       excessO2BufferKg -= usedFromExcess;
@@ -393,9 +436,12 @@ export function simulateBase(rawConfig) {
     ? HARDWARE.zboCryo.baseMassT * Math.max(0.7, Math.pow(cfg.targetPropT / 30.0, 0.55))
     : 0.0;
   const dustMassT = cfg.dustShield ? HARDWARE.dustShield.massT : 0.0;
+  const relayMassT = world.id === "moon"
+    ? (cfg.lunarlinkRelay ? HARDWARE.lunarlinkRelay.terminalMassT : HARDWARE.lunarlinkRelay.surfaceTowerMassT)
+    : 0.0;
 
   const hardwareMassT =
-    habitatMassT + eclssMassT + fspMassT + solarMassT + batteryMassT + radiatorMassT + isruMassT + tankMassT + zboMassT + dustMassT;
+    habitatMassT + eclssMassT + fspMassT + solarMassT + batteryMassT + radiatorMassT + isruMassT + tankMassT + zboMassT + dustMassT + relayMassT;
 
   // Honest per-subsystem Moon -> Mars transfer commonality (%)
   const weightedSharedMassT =
@@ -408,7 +454,8 @@ export function simulateBase(rawConfig) {
     isruMassT * HARDWARE.isruPlant.transferFactor +
     tankMassT * HARDWARE.cryoTank.transferFactor +
     zboMassT * HARDWARE.zboCryo.transferFactor +
-    dustMassT * HARDWARE.dustShield.transferFactor;
+    dustMassT * HARDWARE.dustShield.transferFactor +
+    relayMassT * HARDWARE.lunarlinkRelay.transferFactor;
   const commonalityPct = hardwareMassT > 0 ? (weightedSharedMassT / hardwareMassT) * 100.0 : 0.0;
 
   // Strictly conserved Earth consumables: food + ANY crew water/O2 NOT actually produced by ISRU!
@@ -429,21 +476,32 @@ export function simulateBase(rawConfig) {
   const strandedSpecies = world.id === "moon" ? "LOX" : "CH₄";
   const boiloffT = totalBoiloffKg / 1000.0;
   const waterMinedT = totalWaterMinedKg / 1000.0;
-  const regolithExcavatedT = waterMinedT / (world.iceWtPct / 100.0);
+  const regolithExcavatedT = waterMinedT / (activeIceWtPct / 100.0);
+  const overburdenStrippedT = world.id === "moon" && cfg.moonIceDepthM > 0
+    ? regolithExcavatedT * (0.6 * cfg.moonIceDepthM)
+    : 0.0;
 
   const resupplySavedT = Math.max(0, allEarthConsumablesT - earthConsumablesT + storedUsablePropT);
   const isruActiveCfg = cfg.isruOn && cfg.isruPowerKw > 0;
-  const propGoalMet = !isruActiveCfg || storedUsablePropT >= cfg.targetPropT - 0.05;
+  const propGoalMet = !isruActiveCfg || (iceTableViable && storedUsablePropT >= cfg.targetPropT - 0.05);
   const survived = blackoutHours === 0 && propGoalMet;
 
-  if (!firstFailure && isruActiveCfg && !propGoalMet) {
+  if (!firstFailure && isruActiveCfg && !iceTableViable) {
+    firstFailure = {
+      day: 1,
+      code: "ICE_TABLE_TOO_DEEP",
+      reason: `Diviner Ice Table > 2.5 m (${cfg.moonIceDepthM.toFixed(1)} m): Too warm for shallow ice stability — pick a colder PSR on Lunar QuickMap or haul water from Earth`,
+    };
+  } else if (!firstFailure && isruActiveCfg && !propGoalMet) {
     const boiloffCaused = !cfg.zboCryo && totalPropProducedKg / 1000.0 >= cfg.targetPropT * 0.95;
+    const commsHint = world.id === "moon" && !cfg.lunarlinkRelay ? " (Lunarlink OFF cut PSR mining uptime to 65%)" : "";
+    const gradeHint = world.id === "moon" && activeIceWtPct <= 1.5 ? ` at ${activeIceWtPct.toFixed(1)} wt% PSR ore (${kwhPerKgProp.toFixed(1)} kWh/kg)` : "";
     firstFailure = {
       day: world.durationDays,
       code: boiloffCaused ? "CRYO_BOILOFF" : "PROP_SHORTFALL",
       reason: boiloffCaused
         ? `TG-1106 Cryo Boil-Off: Produced ${(totalPropProducedKg / 1000).toFixed(1)} t, lost ${boiloffT.toFixed(1)} t passively (${strandedPropT.toFixed(1)} t ${strandedSpecies} stranded off-ratio) — only ${storedUsablePropT.toFixed(1)} / ${cfg.targetPropT} t usable`
-        : `Propellant shortfall: Stored ${storedUsablePropT.toFixed(1)} t usable of ${cfg.targetPropT} t ${world.propellantName} target`,
+        : `Propellant shortfall: Stored ${storedUsablePropT.toFixed(1)} t of ${cfg.targetPropT} t ${world.propellantName}${gradeHint}${commsHint}`,
     };
   }
 
@@ -467,6 +525,11 @@ export function simulateBase(rawConfig) {
       strandedPropT: Number(strandedPropT.toFixed(2)),
       waterMinedT: Number(waterMinedT.toFixed(1)),
       regolithExcavatedT: Number(regolithExcavatedT.toFixed(0)),
+      overburdenStrippedT: Number(overburdenStrippedT.toFixed(0)),
+      activeIceWtPct: Number(activeIceWtPct.toFixed(1)),
+      kwhPerKgProp: Number(kwhPerKgProp.toFixed(1)),
+      psrCommsUptimePct: Math.round(psrCommsUptime * 100),
+      iceTableViable,
       blackoutHours: Number(blackoutHours.toFixed(1)),
       eventBlackoutHours: Number(eventBlackoutHours.toFixed(1)),
       minBatteryPct: minBatteryPct === null ? null : Number(minBatteryPct.toFixed(1)),
@@ -491,6 +554,7 @@ export function simulateBase(rawConfig) {
       tankT: Number(tankMassT.toFixed(1)),
       zboT: Number(zboMassT.toFixed(1)),
       dustShieldT: Number(dustMassT.toFixed(1)),
+      relayT: Number(relayMassT.toFixed(2)),
       consumablesT: Number(earthConsumablesT.toFixed(1)),
     },
     series,
@@ -502,17 +566,20 @@ export function simulateBase(rawConfig) {
  */
 export function runTradeComparison(worldId) {
   const p = PRESETS[worldId === "mars" ? "mars" : "moon"];
-  const variants = [
-    { name: p.fsp_sustainable.label, cfg: { world: worldId, ...p.fsp_sustainable } },
-    {
-      name: worldId === "mars" ? "2× FSP — Passive Cryo (TG-1106)" : p.passive_cryo_trap.label,
-      cfg: worldId === "mars"
-        ? { world: "mars", ...p.fsp_sustainable, zboCryo: false }
-        : { world: "moon", ...p.passive_cryo_trap },
-    },
-    { name: p.solar_only.label, cfg: { world: worldId, ...p.solar_only } },
-    { name: "2× FSP + Hydroponics (+4 kWe/crew)", cfg: { world: worldId, ...p.fsp_sustainable, eclss: "hydroponics" } },
-  ];
+  const variants = worldId === "mars"
+    ? [
+      { name: p.fsp_sustainable.label, cfg: { world: "mars", ...p.fsp_sustainable } },
+      { name: "2× FSP — Passive Cryo (TG-1106)", cfg: { world: "mars", ...p.fsp_sustainable, zboCryo: false } },
+      { name: p.solar_only.label, cfg: { world: "mars", ...p.solar_only } },
+      { name: "2× FSP + Hydroponics (+4 kWe/crew)", cfg: { world: "mars", ...p.fsp_sustainable, eclss: "hydroponics" } },
+    ]
+    : [
+      { name: p.fsp_sustainable.label, cfg: { world: "moon", ...p.fsp_sustainable } },
+      { name: p.lcross_trap.label, cfg: { world: "moon", ...p.lcross_trap } },
+      { name: "2× FSP · No Lunarlink (65% PSR Uptime)", cfg: { world: "moon", ...p.fsp_sustainable, lunarlinkRelay: false } },
+      { name: p.passive_cryo_trap.label, cfg: { world: "moon", ...p.passive_cryo_trap } },
+      { name: p.solar_only.label, cfg: { world: "moon", ...p.solar_only } },
+    ];
 
   return variants.map((v) => {
     const r = simulateBase(v.cfg);

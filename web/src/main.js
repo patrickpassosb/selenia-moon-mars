@@ -37,6 +37,22 @@ function syncInputsFromCfg() {
   $("valTargetProp").textContent = `${c.targetPropT} t`;
   $("inZbo").checked = c.zboCryo;
   $("inDust").checked = c.dustShield;
+
+  const isMoon = state.world === "moon";
+  $("moonIsruControls").style.display = isMoon ? "flex" : "none";
+  if (isMoon) {
+    const wt = Number(c.moonIceWtPct ?? 1.0);
+    const dep = Number(c.moonIceDepthM ?? 0.5);
+    $("inIceWt").value = String(wt);
+    $("valIceWt").textContent = wt >= 5 ? `${wt.toFixed(1)} wt% (LCROSS Outlier)` : `${wt.toFixed(1)} wt% (${Math.round(100 / wt)} kg/kg)`;
+    $("inIceDepth").value = String(dep);
+    $("valIceDepth").textContent = dep < 0
+      ? `${dep.toFixed(1)} m (Surface Stable)`
+      : dep <= 2.5
+        ? `${dep.toFixed(1)} m (1B-yr Dig Depth)`
+        : `${dep.toFixed(1)} m (>2.5m Too Warm!)`;
+    $("inLunarlink").checked = Boolean(c.lunarlinkRelay ?? true);
+  }
 }
 
 function renderPresets() {
@@ -232,12 +248,18 @@ function recompute() {
   // Detailed metrics
   const dustTxt = m.finalDustRetentionPct === null ? "N/A (No Solar)" : `${m.finalDustRetentionPct}%`;
   const battTxt = m.minBatteryPct === null ? "No Battery" : `${m.minBatteryPct}%`;
+  const iceCellVal = state.world === "moon" && m.overburdenStrippedT > 0
+    ? `${m.waterMinedT} t / ${m.regolithExcavatedT} t (+${m.overburdenStrippedT}t cap)`
+    : `${m.waterMinedT} t / ${m.regolithExcavatedT} t`;
+  const commsCell = state.world === "moon"
+    ? `<div class="m-cell"><div class="lbl">ISRU Energy / PSR Uptime</div><div class="val">${m.kwhPerKgProp} kWh/kg · ${m.psrCommsUptimePct}%</div></div>`
+    : `<div class="m-cell"><div class="lbl">Solar Dust Retent.</div><div class="val">${dustTxt}</div></div>`;
   $("detailMetrics").innerHTML = `
     <div class="m-cell"><div class="lbl">Life Support Load</div><div class="val">${m.lifeSupportKw} kWe</div></div>
     <div class="m-cell"><div class="lbl">Hab+ISRU / FSP Rad</div><div class="val">${m.baseRadiatorAreaM2} / ${m.fspRadiatorAreaM2} m²</div></div>
     <div class="m-cell"><div class="lbl">Earth Resupply</div><div class="val">${m.earthConsumablesT} t / cycle</div></div>
-    <div class="m-cell"><div class="lbl">Ice / Regolith (${world.iceWtPct}%)</div><div class="val">${m.waterMinedT} t / ${m.regolithExcavatedT} t</div></div>
-    <div class="m-cell"><div class="lbl">Solar Dust Retent.</div><div class="val">${dustTxt}</div></div>
+    <div class="m-cell"><div class="lbl">Ice / Regolith (${m.activeIceWtPct}%)</div><div class="val">${iceCellVal}</div></div>
+    ${commsCell}
     <div class="m-cell"><div class="lbl">Min Battery / Tanks</div><div class="val">${battTxt} · ${res.massBreakdown.tankT} t</div></div>
   `;
 
@@ -330,6 +352,27 @@ $("inDust").onchange = (e) => {
   renderPresets();
   recompute();
 };
+$("inIceWt").onchange = (e) => {
+  state.presetKey = "";
+  state.cfg.moonIceWtPct = Number(e.target.value);
+  syncInputsFromCfg();
+  renderPresets();
+  recompute();
+};
+$("inIceDepth").oninput = (e) => {
+  state.presetKey = "";
+  state.cfg.moonIceDepthM = Number(e.target.value);
+  syncInputsFromCfg();
+  renderPresets();
+  recompute();
+};
+$("inLunarlink").onchange = (e) => {
+  state.presetKey = "";
+  state.cfg.lunarlinkRelay = e.target.checked;
+  syncInputsFromCfg();
+  renderPresets();
+  recompute();
+};
 
 $("inTime").oninput = (e) => {
   state.day = Number(e.target.value);
@@ -386,22 +429,50 @@ $("btnMobileTelemetry").onclick = () => {
   }
 };
 
-// Sources Modal
-$("sourcesContent").innerHTML =
-  SOURCES.map(
-    (s) => `
-    <div class="src-item">
-      <strong>${s.id} — ${s.title}</strong>
-      <a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.url}</a>
-      ${s.gaps ? `<div style="margin-top:4px;font-family:var(--mono);font-size:11px;color:#ffbd61">Modeled Tech Gaps: ${s.gaps.join(", ")}</div>` : ""}
-    </div>`,
-  ).join("") +
-  `<div class="src-item">
-    <strong>Explicit Scope, Mass Basis &amp; Limitations</strong>
-    This is a conceptual systems trade-study simulator, not mission-certified flight software. Trade comparisons report <strong>Total Landed Mass</strong> (hardware + cryo tanks + Earth consumables), not BVAD weighted Equivalent System Mass (ESM). Radiators split into 285 K habitat loops, 305 K ISRU/ZBO loops, and FSP's own 385 K radiator (already included inside NASA's 6.0 t FSP mass). Potable water (3.5 kg/CM-day) excludes hygiene/laundry loops, and food (1.83 kg/CM-day) is hydrated packaged mass. The 3D base is a compressed schematic (real FSP uses ~1 km standoff or regolith shielding). Omits MTBF spares logistics, local LOLA boulder ray-tracing, and financial ROI guesses.
-  </div>`;
+// Plain-English Assumptions & Sources Modal (re-rendered dynamically so scientists can read active numbers with zero code!)
+function renderSourcesModal() {
+  const r = state.result;
+  const c = state.cfg;
+  const m = r.metrics;
+  const isMoon = state.world === "moon";
 
-$("btnSources").onclick = () => $("sourcesDialog").showModal();
+  const activeBullets = isMoon
+    ? [
+      `<strong>Lunar Ice Ore Grade: ${m.activeIceWtPct}% wt</strong> — Requires <strong>${Math.round(100 / m.activeIceWtPct)} kg of Moon dirt per 1 kg of water</strong> (${m.kwhPerKgProp} kWh/kg 6:1 LOX/LH₂). Default is <strong>1.0 wt%</strong> (conservative average PSR concentration per Prof. Paul G. Lucey, Univ. of Hawaiʻi — since LCROSS Cabeus 5.6 wt% was the coldest, highest-H anomaly on the Moon and is not representative).`,
+      `<strong>Diviner Depth-to-Ice-Table: ${Number(c.moonIceDepthM ?? 0.5).toFixed(1)} m</strong> — Thermal stability predicts where ice is <em>permitted</em> for ~1 billion years, NOT guaranteed. Negative (&lt;0 m) = surface stable; 0–2.5 m = dig depth to strip dry overburden; &gt;2.5 m = too warm/deep for shallow mining. Verify real sites on <a href="https://quickmap.lroc.asu.edu" target="_blank" rel="noopener noreferrer">Lunar QuickMap</a> layer <em>"South Pole Ice Depth Stability - Current"</em>.`,
+      `<strong>PSR Shadowed-Crater Comms (${c.lunarlinkRelay ? "Lunarlink ON · 98% uptime" : "Direct-to-Earth / Rim Tower · 65% uptime"})</strong> — Deep South Pole PSR floors lack direct line-of-sight to Earth; orbital relay constellations (SpaceX Lunarlink FCC Dec 28, 2026: 288 lunar-orbit sats) enable continuous robotic excavation and surface navigation.`,
+      `<strong>Lighting &amp; Worst-Case Shadow (Shackleton Rim 89.5°S)</strong> — 86% sunlit connecting ridge (Mazarico et al. 2011) plus a 120-hour continuous winter topographic shadow that breaks solar+battery unless oversized.`,
+      `<strong>Cryogenic Boil-Off (TG-1106)</strong> — Passive MLI boils off 20 K LH₂ at 0.55%/day (~9× faster than LOX at 0.06%/day), stranding off-ratio LOX unless Active ZBO cryocooling is powered.`,
+    ]
+    : [
+      `<strong>Martian Buried Ice (Arcadia Planitia 46.7°N): 40 wt%</strong> — Shallow mid-latitude ice sheets detected by MRO/SHARAD (Bramson 2015) and MRO/MCS + THEMIS (Piqueux 2019). Water-fed Sabatier produces 2.00 kg of 3.5:1 Methalox per 1 kg H₂O at 13.0 kWh/kg.`,
+      `<strong>60-Sol Perihelion Global Dust Storm</strong> — Optical depth τ jumps from 0.5 (clear) to 5.5 (Appelbaum &amp; Flood, NASA TM-102299) across Sols 300–360 near Ls 251°, cutting solar power dramatically and exposing solar-only blackouts.`,
+      `<strong>ECLSS &amp; Power Priority</strong> — Crew life support (${m.lifeSupportKw} kWe) is Priority 1, Active ZBO cryocooling is Priority 2 (sheddable before crew blackout), and ISRU is Priority 3.`,
+    ];
+
+  $("sourcesContent").innerHTML =
+    `<div class="src-item assump-hero">
+      <strong>Plain-English Active Model Assumptions (${isMoon ? "Moon · Shackleton" : "Mars · Arcadia"})</strong>
+      <ul class="assump-list">${activeBullets.map((b) => `<li>${b}</li>`).join("")}</ul>
+    </div>` +
+    SOURCES.map(
+      (s) => `
+      <div class="src-item">
+        <strong>${s.id} — ${s.title}</strong>
+        <a href="${s.url}" target="_blank" rel="noopener noreferrer">${s.url}</a>
+        ${s.gaps ? `<div style="margin-top:4px;font-family:var(--mono);font-size:11px;color:#ffbd61">Modeled Tech Gaps: ${s.gaps.join(", ")}</div>` : ""}
+      </div>`,
+    ).join("") +
+    `<div class="src-item">
+      <strong>Explicit Scope, Mass Basis &amp; Limitations</strong>
+      This is a conceptual systems trade-study simulator, not mission-certified flight software. Trade comparisons report <strong>Total Landed Mass</strong> (hardware + cryo tanks + Earth consumables), not BVAD weighted Equivalent System Mass (ESM). Radiators split into 285 K habitat loops, 305 K ISRU/ZBO loops, and FSP's own 385 K radiator (already included inside NASA's 6.0 t FSP mass). Potable water (3.5 kg/CM-day) excludes hygiene/laundry loops, and food (1.83 kg/CM-day) is hydrated packaged mass. The 3D base is a compressed schematic (real FSP uses ~1 km standoff or regolith shielding). Omits MTBF spares logistics, local LOLA boulder ray-tracing, and financial ROI guesses.
+    </div>`;
+}
+
+$("btnSources").onclick = () => {
+  renderSourcesModal();
+  $("sourcesDialog").showModal();
+};
 $("btnCloseSources").onclick = () => $("sourcesDialog").close();
 
 // Export JSON
