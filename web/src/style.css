@@ -124,11 +124,24 @@ html, body {
   overflow: hidden;
 }
 
-.globe-callout,
-.surf-pin {
+.globe-callout-wrap {
   position: absolute;
   top: 0;
   left: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 2px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  touch-action: manipulation;
+}
+
+.globe-callout-wrap.selected {
+  z-index: 5;
+}
+
+.globe-callout,
+.surf-pin {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -144,8 +157,15 @@ html, body {
   letter-spacing: 0.01em;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  touch-action: manipulation;
   transition: border-color 0.12s, background 0.12s;
+}
+
+.surf-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
 }
 
 .globe-callout:hover,
@@ -160,6 +180,49 @@ html, body {
   color: var(--cta-ink);
   border-color: var(--cta-bg);
   z-index: 5;
+}
+
+/* Mobile inline Land CTA next to selected globe site: keep site chip carbon dark so bone-white Land button is the sole primary CTA */
+.globe-callout-wrap.has-land .globe-callout.selected {
+  background: rgba(11, 12, 15, 0.94);
+  color: var(--ink);
+  border-color: var(--line-strong);
+  border-right: 0;
+  border-radius: 2px 0 0 2px;
+}
+
+.globe-callout-wrap.has-land .globe-callout.selected .gc-stat {
+  color: var(--ink-2);
+  border-left-color: var(--line);
+}
+
+.globe-callout-wrap.has-land .globe-callout.selected.fail .gc-stat {
+  color: #fca5a5;
+}
+
+.globe-land-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  border: 1px solid var(--cta-bg);
+  border-radius: 0 2px 2px 0;
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.12s;
+}
+
+.globe-land-btn:hover,
+.globe-land-btn:active {
+  background: #ffffff;
 }
 
 .gc-dot,
@@ -1201,6 +1264,18 @@ body.card-collapsed .arch-dock-wrap {
   .layer-bar::-webkit-scrollbar,
   .cam-bar::-webkit-scrollbar {
     display: none;
+  }
+
+  .globe-callout-wrap.has-land .globe-callout,
+  .globe-callout-wrap.has-land .globe-land-btn {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .globe-callout-wrap.has-land .globe-land-btn {
+    font-size: 11px;
+    padding: 6px 11px;
   }
 
   .site-card {

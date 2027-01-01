@@ -103,6 +103,8 @@ const state = {
 const calloutEls = new Map();
 const surfacePinEls = new Map();
 let transitionSeq = 0;
+let isDivingToSurface = false;
+let lastCalloutTap = { siteId: null, at: 0 };
 let surfaceScenePromise = null;
 let recomputeRaf = null;
 
@@ -114,10 +116,14 @@ function showWebGLFallback(container, message) {
 let globe = null;
 try {
   globe = new PlanetaryGlobe($("orbitViewport"), {
-    onSelectSite: (siteId) => selectSite(siteId, { focusGlobe: true }),
+    onSelectSite: (siteId) => selectSite(siteId, { focusGlobe: siteId !== state.siteId }),
     onDoubleClickSite: (siteId) => {
       selectSite(siteId, { focusGlobe: false });
       enterSurfaceMode();
+    },
+    onCancelDive: () => {
+      isDivingToSurface = false;
+      transitionSeq++;
     },
     onBeaconsProject: (projected, vw, vh) => updateGlobeCallouts(projected, vw, vh),
   });
@@ -182,6 +188,22 @@ function getShortStat(result) {
   return `${m.totalLandedMassT}t`;
 }
 
+function handleCalloutTap(siteId) {
+  if (state.mode !== "orbit") return;
+  const now = performance.now();
+  const isRepeatTap = lastCalloutTap.siteId === siteId && now - lastCalloutTap.at < 3500;
+  if (isRepeatTap) {
+    lastCalloutTap = { siteId: null, at: 0 };
+    selectSite(siteId, { focusGlobe: false });
+    enterSurfaceMode();
+    return;
+  }
+  const alreadySelected = state.siteId === siteId;
+  lastCalloutTap = { siteId, at: now };
+  // Keep an already-selected site pill rock-steady under the user's thumb so a second tap lands cleanly!
+  selectSite(siteId, { focusGlobe: !alreadySelected });
+}
+
 /**
  * Automatic radial + vertical bounding-box repulsion for 3D globe beacon callouts
  * with sleek SVG hairline leader lines. Guarantees ZERO overlapping labels at 1200x675 & 1440x900!
@@ -199,15 +221,15 @@ function updateGlobeCallouts(projected, vw, vh) {
 
   const isMobile = vw <= 860;
   const leftSafe = isMobile ? 10 : state.cardCollapsed ? 24 : 332;
-  const rightSafe = isMobile ? vw - 52 : vw - 66;
+  const rightSafe = isMobile ? vw - 10 : vw - 66;
   const topSafe = isMobile ? 96 : 64;
-  const bottomSafe = isMobile ? vh - 190 : vh - 86;
+  const bottomSafe = isMobile ? vh - 120 : vh - 86;
 
   // Ensure DOM nodes exist for current sites
   const activeIds = new Set(projected.map((p) => p.siteId));
-  for (const [id, el] of calloutEls.entries()) {
+  for (const [id, rec] of calloutEls.entries()) {
     if (!activeIds.has(id)) {
-      el.remove();
+      rec.wrap.remove();
       calloutEls.delete(id);
     }
   }
@@ -235,30 +257,56 @@ function updateGlobeCallouts(projected, vw, vh) {
   const boxes = [];
   for (let idx = 0; idx < sorted.length; idx++) {
     const p = sorted[idx];
-    let el = calloutEls.get(p.siteId);
-    if (!el) {
-      el = document.createElement("button");
-      el.className = "globe-callout";
-      el.onclick = () => selectSite(p.siteId, { focusGlobe: true });
-      el.ondblclick = () => {
+    let rec = calloutEls.get(p.siteId);
+    if (!rec) {
+      const wrap = document.createElement("div");
+      wrap.className = "globe-callout-wrap";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "globe-callout";
+      btn.onclick = () => handleCalloutTap(p.siteId);
+
+      const landBtn = document.createElement("button");
+      landBtn.type = "button";
+      landBtn.className = "globe-land-btn";
+      landBtn.textContent = "Land here";
+      landBtn.hidden = true;
+      landBtn.onclick = (e) => {
+        e.stopPropagation();
+        lastCalloutTap = { siteId: null, at: 0 };
         selectSite(p.siteId, { focusGlobe: false });
         enterSurfaceMode();
       };
-      layer.appendChild(el);
-      calloutEls.set(p.siteId, el);
-    }
-    const statTxt = getShortStat(p.result);
-    const nextCls = `globe-callout ${p.status} ${p.isSelected ? "selected" : ""}`;
-    if (el.className !== nextCls) el.className = nextCls;
-    const html = `<span class="gc-dot"></span><span>${p.site.shortName}</span><span class="gc-stat">${statTxt}</span>`;
-    if (el.dataset.sig !== html) {
-      el.innerHTML = html;
-      el.dataset.sig = html;
-    }
-    el.style.display = "inline-flex";
 
-    const bw = el.offsetWidth || 148;
-    const bh = el.offsetHeight || 24;
+      wrap.append(btn, landBtn);
+      layer.appendChild(wrap);
+      rec = { wrap, btn, landBtn };
+      calloutEls.set(p.siteId, rec);
+    }
+
+    const showLandBtn = isMobile && p.isSelected;
+    const statTxt = getShortStat(p.result);
+    const nextWrapCls = `globe-callout-wrap ${p.isSelected ? "selected" : ""} ${showLandBtn ? "has-land" : ""}`;
+    if (rec.wrap.className !== nextWrapCls) rec.wrap.className = nextWrapCls;
+    const nextBtnCls = `globe-callout ${p.status} ${p.isSelected ? "selected" : ""}`;
+    if (rec.btn.className !== nextBtnCls) rec.btn.className = nextBtnCls;
+
+    const html = `<span class="gc-dot"></span><span>${p.site.shortName}</span><span class="gc-stat">${statTxt}</span>`;
+    if (rec.btn.dataset.sig !== html) {
+      rec.btn.innerHTML = html;
+      rec.btn.dataset.sig = html;
+    }
+
+    rec.landBtn.hidden = !showLandBtn;
+    const landAria = `Land at ${p.site.shortName}`;
+    if (rec.landBtn.getAttribute("aria-label") !== landAria) {
+      rec.landBtn.setAttribute("aria-label", landAria);
+    }
+    rec.wrap.style.display = "inline-flex";
+
+    const bw = rec.wrap.offsetWidth || (showLandBtn ? 236 : 148);
+    const bh = rec.wrap.offsetHeight || (showLandBtn ? 34 : 24);
 
     let lx, ly;
     if (tightCluster) {
@@ -268,27 +316,32 @@ function updateGlobeCallouts(projected, vw, vh) {
       const ry = 82;
       lx = cx + Math.cos(angle) * rx - bw / 2;
       ly = cy + Math.sin(angle) * ry - bh / 2;
+    } else if (isMobile) {
+      // Place centered cleanly above the beacon on narrow mobile screens so [Site | Land here] never collides with right controls
+      lx = p.anchorX - bw / 2;
+      ly = p.anchorY - bh - 34;
     } else {
       let dx = p.anchorX - cx;
       let dy = p.anchorY - cy;
       const len = Math.hypot(dx, dy);
       if (len < 6) { dx = 1; dy = -0.6; } else { dx /= len; dy /= len; }
-      const pushR = isMobile ? 28 : 48;
+      const pushR = 48;
       lx = p.anchorX + dx * pushR - bw / 2;
       ly = p.anchorY + dy * pushR - bh / 2;
     }
 
-    lx = Math.max(leftSafe, Math.min(rightSafe - bw, lx));
     ly = Math.max(topSafe, Math.min(bottomSafe - bh, ly));
-    boxes.push({ p, el, x: lx, y: ly, w: bw, h: bh });
+    const effRightSafe = isMobile && ly < 236 ? vw - 52 : rightSafe;
+    lx = Math.max(leftSafe, Math.min(effRightSafe - bw, lx));
+    boxes.push({ p, el: rec.wrap, x: lx, y: ly, w: bw, h: bh });
   }
 
   // Hide non-visible or non-selected-on-mobile beacons
   const shownIds = new Set(sorted.map((p) => p.siteId));
   for (const p of projected) {
     if (!shownIds.has(p.siteId)) {
-      const el = calloutEls.get(p.siteId);
-      if (el) el.style.display = "none";
+      const rec = calloutEls.get(p.siteId);
+      if (rec) rec.wrap.style.display = "none";
     }
   }
 
@@ -1009,12 +1062,17 @@ function selectSite(siteId, { focusGlobe = true } = {}) {
 }
 
 async function enterSurfaceMode({ skipDive = false } = {}) {
-  if (state.mode === "surface") return;
+  if (state.mode === "surface" || isDivingToSurface) return;
+  isDivingToSurface = true;
   const mySeq = ++transitionSeq;
   const initialActive = getActiveEval();
 
   const finishTransition = async () => {
-    if (mySeq !== transitionSeq) return;
+    if (mySeq !== transitionSeq) {
+      isDivingToSurface = false;
+      return;
+    }
+    isDivingToSurface = false;
     state.mode = "surface";
     $("btnOrbitMode").classList.remove("active");
     $("btnSurfaceMode").classList.add("active");
@@ -1097,6 +1155,8 @@ async function enterSurfaceMode({ skipDive = false } = {}) {
 }
 
 function enterOrbitMode() {
+  isDivingToSurface = false;
+  lastCalloutTap = { siteId: null, at: 0 };
   transitionSeq++;
   if (state.mode === "orbit") {
     globe?.fitWorldOverview({ instant: false });
@@ -1128,6 +1188,8 @@ function enterOrbitMode() {
 }
 
 function switchWorld(worldId) {
+  isDivingToSurface = false;
+  lastCalloutTap = { siteId: null, at: 0 };
   const next = worldId === "mars" ? "mars" : "moon";
   state.world = next;
   state.siteId = CANDIDATE_SITES[next][0].id;

@@ -45,10 +45,11 @@ const ATMOSPHERE_FRAG = `
 `;
 
 export class PlanetaryGlobe {
-  constructor(container, { onSelectSite, onDoubleClickSite, onBeaconsProject } = {}) {
+  constructor(container, { onSelectSite, onDoubleClickSite, onCancelDive, onBeaconsProject } = {}) {
     this.container = container;
     this.onSelectSite = onSelectSite;
     this.onDoubleClickSite = onDoubleClickSite;
+    this.onCancelDive = onCancelDive;
     this.onBeaconsProject = onBeaconsProject;
 
     this.worldId = "moon";
@@ -197,20 +198,24 @@ export class PlanetaryGlobe {
     this._lastClickTime = 0;
 
     this._onPointerDown = (e) => {
+      if (e.isPrimary === false) return;
       this._downPt = { x: e.clientX, y: e.clientY };
       this._camAnim = null;
-      this._diveCallback = null;
+      if (this._diveCallback) {
+        this._diveCallback = null;
+        this.onCancelDive?.();
+      }
       this.controls.enabled = true;
     };
     this._onPointerUp = (e) => {
-      if (!this._downPt) return;
+      if (e.isPrimary === false || !this._downPt) return;
       const moved = Math.hypot(e.clientX - this._downPt.x, e.clientY - this._downPt.y);
       this._downPt = null;
-      if (moved > 7) return;
+      if (moved > 11) return;
       const hit = this._pickBeacon(e);
       if (hit) {
         const now = performance.now();
-        if (this._lastClickSite === hit && now - this._lastClickTime < 420) {
+        if (this._lastClickSite === hit && now - this._lastClickTime < 650) {
           this._lastClickSite = null;
           if (this.onDoubleClickSite) this.onDoubleClickSite(hit);
         } else {
@@ -546,6 +551,10 @@ export class PlanetaryGlobe {
   }
 
   _animateCameraTo(endPos, duration = 0.75, { isDive = false, onComplete = null } = {}) {
+    if (!isDive && this._diveCallback) {
+      this._diveCallback = null;
+      this.onCancelDive?.();
+    }
     this._diveCallback = isDive ? onComplete : null;
     this.controls.enabled = !isDive;
     if (duration <= 0) {
